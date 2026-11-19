@@ -2,3 +2,36 @@
 </style></head><body><main><div class="brand">GREEN GRIN GIVEAWAY REVIEW</div><div class="top"><div><h1>Photo entries</h1><p class="muted">Review submissions, choose finalists, and mark the winner.</p></div><button class="button" id="load">Refresh entries</button></div><section class="card"><div class="toolbar"><input id="pin" type="password" placeholder="Admin PIN" autocomplete="current-password"/><select id="filter"><option value="all">All statuses</option><option>pending</option><option>finalist</option><option>winner</option><option>not_selected</option></select></div><div id="message" class="muted"></div></section><section id="entries" class="entries"></section></main><script>
 const entriesEl=document.querySelector('#entries'),message=document.querySelector('#message'),pin=document.querySelector('#pin'),filter=document.querySelector('#filter');let entries=[];const esc=v=>String(v||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function load(){message.textContent='Loading…';const r=await fetch('/.netlify/functions/giveaway-submissions',{headers:{'x-admin-pin':pin.value}});const d=await r.json();if(!r.ok){message.textContent=d.error||'Could not load entries.';return}entries=d.entries||[];message.textContent=`${entries.length} entries`;render()}function render(){const shown=filter.value==='all'?entries:entries.filter(x=>x.status===filter.value);entriesEl.innerHTML=shown.map(x=>`<article class="entry"><img src="${esc(x.photo_url)}" alt="Giveaway photo from ${esc(x.full_name)}"/><div class="entry-body"><h2>${esc(x.full_name)}</h2><div>${esc(x.email)} · ${esc(x.phone)}</div><div class="muted">${esc(x.service_address)}</div><p class="muted">Submitted ${new Date(x.created_at).toLocaleString()}<br>Email list: ${x.email_marketing_allowed?'yes':'no'} · Text list: ${x.sms_marketing_allowed?'yes':'no'}</p><textarea data-notes="${esc(x.id)}" placeholder="Reviewer notes">${esc(x.reviewer_notes)}</textarea><div class="actions"><button class="button" data-status="finalist" data-id="${x.id}">Finalist</button><button class="button" data-status="winner" data-id="${x.id}">Winner</button><button class="button warn" data-status="not_selected" data-id="${x.id}">Not selected</button></div></div></article>`).join('')||'<div class="card">No entries match this filter.</div>';entriesEl.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>update(b.dataset.id,b.dataset.status))}async function update(id,status){const notes=document.querySelector(`[data-notes="${id}"]`)?.value||'';const r=await fetch(`/.netlify/functions/giveaway-submissions?id=${encodeURIComponent(id)}`,{method:'PATCH',headers:{'Content-Type':'application/json','x-admin-pin':pin.value},body:JSON.stringify({status,reviewer_notes:notes})});const d=await r.json();if(!r.ok){message.textContent=d.error||'Update failed';return}await load()}document.querySelector('#load').onclick=load;filter.onchange=render;pin.addEventListener('change',load);
 </script></body></html>
+<script>
+(() => {
+  let currentPage = 1;
+  let currentHasMore = false;
+  const pageSize = 50;
+  const pager = document.createElement('div');
+  pager.style.cssText = 'display:flex;justify-content:center;align-items:center;gap:12px;margin-top:18px';
+  pager.innerHTML = '<button class="button secondary" id="previous-page" type="button" disabled>Previous</button><span id="page-label" class="muted">Page 1</span><button class="button secondary" id="next-page" type="button" disabled>Next</button>';
+  message.parentElement.appendChild(pager);
+  const previousPage = pager.querySelector('#previous-page');
+  const nextPage = pager.querySelector('#next-page');
+  const pageLabel = pager.querySelector('#page-label');
+  async function loadPaged() {
+    message.textContent = 'Loading…';
+    const status = filter.value === 'all' ? '' : `&status=${encodeURIComponent(filter.value)}`;
+    const response = await fetch(`/.netlify/functions/giveaway-submissions?page=${currentPage}&page_size=${pageSize}${status}`, { headers: { 'x-admin-pin': pin.value } });
+    const data = await response.json();
+    if (!response.ok) { message.textContent = data.error || 'Could not load entries.'; return; }
+    entries = data.entries || [];
+    currentHasMore = data.has_more === true;
+    pageLabel.textContent = `Page ${data.page || currentPage}`;
+    previousPage.disabled = currentPage <= 1;
+    nextPage.disabled = !currentHasMore;
+    message.textContent = `Showing ${entries.length} entries · page ${data.page || currentPage}`;
+    render();
+  }
+  document.querySelector('#load').onclick = loadPaged;
+  filter.onchange = () => { currentPage = 1; loadPaged(); };
+  pin.onchange = () => { currentPage = 1; loadPaged(); };
+  previousPage.onclick = () => { if (currentPage > 1) { currentPage -= 1; loadPaged(); } };
+  nextPage.onclick = () => { if (currentHasMore) { currentPage += 1; loadPaged(); } };
+})();
+</script>

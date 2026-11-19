@@ -91,8 +91,10 @@ async function signedPhotoUrl(path) {
 
 async function nextApplicantNumber(competitionSlug) {
   const slug = encodeURIComponent(competitionSlug || "seasonal-giveaway");
-  const rows = await supabase(`green_grin_giveaway_entries?select=id&competition_slug=eq.${slug}&limit=5000`);
-  return (Array.isArray(rows) ? rows.length : 0) + 1;
+  const rows = await supabase(`green_grin_giveaway_entries?select=id&competition_slug=eq.${slug}&limit=20000`);
+  const count = Array.isArray(rows) ? rows.length : 0;
+  if (count >= 20000) throw new Error("This giveaway has reached its 20,000-entry limit.");
+  return count + 1;
 }
 
 async function sendEntryConfirmation(entry, offerCode) {
@@ -160,9 +162,13 @@ async function createEntry(event) {
   }
 }
 
-async function listEntries() {
-  const rows = await supabase("green_grin_giveaway_entries?select=*&order=created_at.desc&limit=500");
-  return Promise.all((rows || []).map(async (row) => ({ ...row, photo_url: await signedPhotoUrl(row.photo_path) })));
+async function listEntries(page = 1, pageSize = 50, status = "") {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safePageSize = Math.min(100, Math.max(10, Number(pageSize) || 50));
+  const offset = (safePage - 1) * safePageSize;
+  const statusFilter = ["pending", "finalist", "winner", "not_selected", "archived"].includes(status) ? `&status=eq.${encodeURIComponent(status)}` : "";
+  const rows = await supabase(`green_grin_giveaway_entries?select=*&order=created_at.desc&limit=${safePageSize}&offset=${offset}${statusFilter}`);
+  return { entries: await Promise.all((rows || []).map(async (row) => ({ ...row, photo_url: await signedPhotoUrl(row.photo_path) }))), page: safePage, page_size: safePageSize, has_more: Array.isArray(rows) && rows.length === safePageSize };
 }
 
 async function updateEntry(event) {
@@ -188,7 +194,10 @@ exports.handler = async (event) => {
     if (event.httpMethod === "POST") return json(201, await createEntry(event));
     const adminError = requireAdmin(event);
     if (adminError) return json(401, { error: adminError });
-    if (event.httpMethod === "GET") return json(200, { entries: await listEntries() });
+    if (event.httpMethod === "GET") {
+      const params = event.queryStringParameters || {};
+      return json(200, await listEntries(params.page, params.page_size, params.status));
+    }
     if (event.httpMethod === "PATCH") return json(200, { entries: await updateEntry(event) });
     return json(405, { error: "Method not allowed." });
   } catch (error) {
