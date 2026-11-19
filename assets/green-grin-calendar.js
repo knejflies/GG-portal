@@ -40,13 +40,18 @@
     const start = dateKey(job?.schedule_start_date || job?.scheduled_date || job?.preferred_date);
     const target = dateKey(targetDate);
     if (!start || !target) return false;
-    if (!job?.recurring_weekly) return start === target;
+    const recurring = Boolean(job?.recurring_weekly) || ["Weekly", "Bi-Weekly"].includes(String(job?.schedule_frequency || ""));
+    if (!recurring) {
+      if (["Completed", "Paid", "Archived", "Cancelled"].includes(String(job?.status || ""))) return false;
+      return start === target;
+    }
     const startDate = dateAtNoon(start);
     const targetDateValue = dateAtNoon(target);
     const endDate = dateAtNoon(job.schedule_end_date);
     if (!startDate || !targetDateValue || targetDateValue < startDate) return false;
     if (endDate && targetDateValue > endDate) return false;
-    return Math.round((targetDateValue.getTime() - startDate.getTime()) / DAY_MS) % 7 === 0;
+    const intervalDays = String(job?.schedule_frequency || "") === "Bi-Weekly" ? 14 : 7;
+    return Math.round((targetDateValue.getTime() - startDate.getTime()) / DAY_MS) % intervalDays === 0;
   }
 
   function isFertilizer(value) {
@@ -86,7 +91,9 @@
           detail: job.service_type || "Scheduled service",
           status: job.status || "Scheduled",
           customerCode: job.customer_code || "",
-          address: job.address || ""
+          address: job.address || "",
+          phone: job.phone || "",
+          email: job.email || ""
         });
       });
     });

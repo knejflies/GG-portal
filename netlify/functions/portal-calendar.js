@@ -42,9 +42,9 @@ exports.handler = async (event) => {
 
   try {
     const [jobs, invoices, completions] = await Promise.all([
-      supabase("green_grin_jobs?select=id,customer_user_id,customer_code,customer_name,address,service_type,preferred_date,scheduled_date,recurring_weekly,schedule_start_date,schedule_end_date,status,monthly_price,annual_price&order=created_at.desc&limit=1000"),
+      supabase("green_grin_jobs?select=id,customer_user_id,customer_code,customer_name,phone,email,address,service_type,schedule_frequency,preferred_date,scheduled_date,recurring_weekly,schedule_start_date,schedule_end_date,status,monthly_price,annual_price&order=created_at.desc&limit=1000"),
       supabase("green_grin_invoices?select=id,customer_user_id,customer_code,customer_name,amount,due_date,status,service_line,notes,active&active=eq.true&order=due_date.asc&limit=1000"),
-      supabase("green_grin_message_log?select=id,created_at,job_id,template,actor_name,green_grin_jobs(id,customer_user_id,customer_code,customer_name,address,service_type,scheduled_date)&template=eq.completed&order=created_at.desc&limit=1000")
+      supabase("green_grin_message_log?select=id,created_at,job_id,template,actor_name,green_grin_jobs(id,customer_user_id,customer_code,customer_name,phone,email,address,service_type,scheduled_date)&template=eq.completed&order=created_at.desc&limit=1000")
     ]);
     return json(200, { jobs, invoices, completions });
   } catch (requestError) {

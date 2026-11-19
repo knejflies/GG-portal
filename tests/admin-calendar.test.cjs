@@ -20,6 +20,35 @@ const source = {
       service_type: "Fall fertilizer treatment",
       scheduled_date: "2026-09-18T08:00:00.000Z",
       status: "Scheduled"
+    },
+    {
+      id: "cleanup-1",
+      customer_name: "Cleanup Customer",
+      service_type: "Spring / Fall Cleanup",
+      schedule_frequency: "One-time",
+      scheduled_date: "2026-09-22",
+      status: "Scheduled",
+      phone: "208-555-0100",
+      email: "cleanup@example.com",
+      address: "456 Main St"
+    },
+    {
+      id: "cleanup-done",
+      customer_name: "Completed Cleanup",
+      service_type: "Sprinkler Blowout",
+      schedule_frequency: "One-time",
+      scheduled_date: "2026-09-23",
+      status: "Completed"
+    },
+    {
+      id: "biweekly-1",
+      customer_name: "Biweekly Customer",
+      service_type: "Bi-Weekly Mowing",
+      schedule_frequency: "Bi-Weekly",
+      recurring_weekly: true,
+      schedule_start_date: "2026-09-02",
+      schedule_end_date: "2026-09-30",
+      status: "Scheduled"
     }
   ],
   invoices: [
@@ -46,6 +75,9 @@ const source = {
 const month = calendar.buildMonth(source, "2026-09");
 assert.equal(month.month, "2026-09");
 assert.equal(month.allEvents.filter((event) => event.id === "weekly-1").length, 5, "weekly work should repeat through the season");
+assert.equal(month.allEvents.filter((event) => event.id === "biweekly-1").length, 3, "bi-weekly work should repeat every 14 days");
+assert.ok(month.eventsByDate["2026-09-22"].some((event) => event.id === "cleanup-1"), "one-time cleanup should appear on its service date");
+assert.equal(month.allEvents.filter((event) => event.id === "cleanup-done").length, 0, "completed one-time work should leave the active calendar");
 assert.equal(month.eventsByDate["2026-09-05"][0].kind, "payment-due");
 assert.ok(month.eventsByDate["2026-09-18"].some((event) => event.kind === "fertilizer-scheduled"));
 assert.ok(month.eventsByDate["2026-09-18"].some((event) => event.kind === "fertilizer-completed"));

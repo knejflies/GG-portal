@@ -14338,7 +14338,7 @@
       $("#calendar-selected-title").textContent = selected ? calendarDateLabel(selected) : "Selected Day";
       $("#calendar-day-details").innerHTML = events.length ? events.map((event) => {
         const amount = calendarAmount(event);
-        const meta = [event.customerCode, event.status, amount].filter(Boolean).join(" | ");
+        const meta = [event.customerCode, event.phone, event.email, event.status, amount].filter(Boolean).join(" | ");
         return `<article class="calendar-detail-event"><div class="calendar-event-head"><strong>${cleanText(event.title)}</strong><span class="calendar-kind">${cleanText(calendarKindLabel(event.kind))}</span></div><p>${cleanText(event.detail)}</p>${meta ? `<p class="muted">${cleanText(meta)}</p>` : ""}${event.address ? `<p class="muted">${cleanText(event.address)}</p>` : ""}</article>`;
       }).join("") : notice("Nothing scheduled or due on this day.");
     }
