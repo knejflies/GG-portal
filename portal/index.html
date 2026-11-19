@@ -5326,6 +5326,19 @@
       return true;
     }
 
+    function showPasswordResetCard() {
+      $("#auth-gate").classList.add("active");
+      $("#portal-app").classList.remove("active");
+      $("#password-reset-card").hidden = false;
+      document.querySelector(".customer-login-card").hidden = true;
+      $("#new-password")?.focus();
+    }
+
+    function recoveryLinkPresent() {
+      const hashParams = new URLSearchParams(String(window.location.hash || "").replace(/^#/, ""));
+      return hashParams.get("type") === "recovery" || new URLSearchParams(window.location.search).get("type") === "recovery";
+    }
+
     async function loadSupabaseAuth() {
       try {
         clearOldSavedSecrets();
@@ -5343,6 +5356,7 @@
             storageKey: `green-grin-${portalMode()}-auth`
           }
         });
+        if (recoveryLinkPresent()) showPasswordResetCard();
         const savedEmail = readSavedValue(sessionKeys.lastEmail);
         if (savedEmail && $("#auth-email") && !$("#auth-email").value) $("#auth-email").value = savedEmail;
         const { data } = await supabaseClient.auth.getSession();
@@ -5353,10 +5367,7 @@
         }
         supabaseClient.auth.onAuthStateChange((eventName, session) => {
           if (eventName === "PASSWORD_RECOVERY") {
-            $("#auth-gate").classList.add("active");
-            $("#portal-app").classList.remove("active");
-            $("#password-reset-card").hidden = false;
-            document.querySelector(".customer-login-card").hidden = true;
+            showPasswordResetCard();
             return;
           }
           if (session?.user) {
@@ -5646,11 +5657,15 @@
         return;
       }
       $("#auth-result").innerHTML = notice("Sending password reset email...");
-      const redirectTo = `${window.location.origin}/portal/`;
-      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo });
-      $("#auth-result").innerHTML = error
-        ? notice(error.message, true)
-        : notice("Password reset email sent. Open the link in that email to choose a new password.");
+      const redirectTo = new URL("/portal/", window.location.origin).toString();
+      try {
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo });
+        $("#auth-result").innerHTML = error
+          ? notice(error.message, true)
+          : notice("Password reset email sent. Open the link in that email to choose a new password.");
+      } catch (error) {
+        $("#auth-result").innerHTML = notice(error.message || "Password reset could not be started.", true);
+      }
     });
 
     $("#password-reset-form").addEventListener("submit", async (event) => {
@@ -5665,6 +5680,10 @@
         $("#password-reset-result").innerHTML = notice("The passwords do not match.", true);
         return;
       }
+      if (!supabaseClient) {
+        $("#password-reset-result").innerHTML = notice("The reset link is no longer active. Request a new password reset email.", true);
+        return;
+      }
       const { error } = await supabaseClient.auth.updateUser({ password });
       if (error) {
         $("#password-reset-result").innerHTML = notice(error.message, true);
@@ -5673,6 +5692,7 @@
       $("#password-reset-result").innerHTML = notice("Password updated. You are signed in.");
       $("#password-reset-card").hidden = true;
       document.querySelector(".customer-login-card").hidden = false;
+      window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.search}`);
       const { data } = await supabaseClient.auth.getSession();
       if (data.session) await handleAuthSession(data.session);
     });
