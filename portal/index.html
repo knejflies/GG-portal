@@ -5336,7 +5336,8 @@
 
     function recoveryLinkPresent() {
       const hashParams = new URLSearchParams(String(window.location.hash || "").replace(/^#/, ""));
-      return hashParams.get("type") === "recovery" || new URLSearchParams(window.location.search).get("type") === "recovery";
+      const searchParams = new URLSearchParams(window.location.search);
+      return hashParams.get("type") === "recovery" || hashParams.has("access_token") || hashParams.has("code") || searchParams.get("type") === "recovery" || searchParams.get("reset") === "1";
     }
 
     async function loadSupabaseAuth() {
@@ -5657,7 +5658,7 @@
         return;
       }
       $("#auth-result").innerHTML = notice("Sending password reset email...");
-      const redirectTo = new URL("/portal/", window.location.origin).toString();
+      const redirectTo = new URL("/portal/index.html?reset=1", window.location.origin).toString();
       try {
         const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo });
         $("#auth-result").innerHTML = error
