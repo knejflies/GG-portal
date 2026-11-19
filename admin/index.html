@@ -7408,6 +7408,8 @@
     });
 
     $("#owner_job_weekly_price").addEventListener("input", syncOwnerSeasonTotalFromWeekly);
+    $("#owner_job_frequency").addEventListener("change", () => { refreshOwnerJobFrequencyFields(); refreshOwnerJobWeeklySummary(); });
+    refreshOwnerJobFrequencyFields();
     $("#owner_job_scheduled_date").addEventListener("change", syncOwnerSeasonTotalFromWeekly);
     $("#owner_job_end_date").addEventListener("change", syncOwnerSeasonTotalFromWeekly);
     $("#owner_job_annual_price").addEventListener("input", syncOwnerWeeklyFromSeasonTotal);
@@ -8227,12 +8229,30 @@
       });
     }
 
+    function calculateJobSchedule(price, scheduleStartDate, scheduleEndDate, frequency = "Weekly", billingDate = new Date()) {
+      if (frequency !== "Bi-Weekly") return calculateWeeklySchedule(price, scheduleStartDate, scheduleEndDate, billingDate);
+      const amount = Number(price);
+      const start = new Date(`${scheduleStartDate}T00:00:00`);
+      const end = new Date(`${scheduleEndDate}T00:00:00`);
+      if (!Number.isFinite(amount) || amount <= 0 || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+        throw new Error("Bi-weekly jobs need a valid price and season date range.");
+      }
+      const billingMonth = billingMonthKey(billingDate);
+      let visits = 0;
+      let visitsInMonth = 0;
+      for (const visit = new Date(start); visit <= end; visit.setDate(visit.getDate() + 14)) {
+        visits += 1;
+        if (billingMonthKey(visit) === billingMonth) visitsInMonth += 1;
+      }
+      return { weeklyPrice: amount, serviceWeeks: visits, serviceWeeksInBillingMonth: visitsInMonth, seasonTotal: amount * visits, monthlyCharge: amount * visitsInMonth };
+    }
+
     function weeklyPriceFromJob(job) {
       const start = String(job?.schedule_start_date || job?.scheduled_date || "").split("T")[0];
       const end = String(job?.schedule_end_date || "").split("T")[0];
       if (!start || !end) return 0;
       try {
-        const unitSchedule = calculateWeeklySchedule(1, start, end);
+        const unitSchedule = calculateJobSchedule(1, start, end, job?.schedule_frequency || "Weekly");
         const seasonTotal = Number(job?.annual_price);
         if (Number.isFinite(seasonTotal) && seasonTotal > 0 && unitSchedule.serviceWeeks > 0) {
           return seasonTotal / unitSchedule.serviceWeeks;
@@ -8255,7 +8275,7 @@
           weeklyPrice: 0
         };
       }
-      const billing = calculateWeeklySchedule(weeklyPrice, start, end, billingDate);
+      const billing = calculateJobSchedule(weeklyPrice, start, end, job?.schedule_frequency || "Weekly", billingDate);
       return {
         amount: billing.monthlyCharge,
         weeks: billing.serviceWeeksInBillingMonth,
@@ -8270,17 +8290,34 @@
       const weeklyPrice = Number($("#owner_job_weekly_price").value);
       const start = $("#owner_job_scheduled_date").value;
       const end = $("#owner_job_end_date").value;
+      const frequency = $("#owner_job_frequency").value;
+      if (!["Weekly", "Bi-Weekly"].includes(frequency)) {
+        summary.textContent = weeklyPrice > 0 ? `${frequency} service price: ${fixedMoney(weeklyPrice)} per visit.` : "Enter the price for this service when you are ready.";
+        return;
+      }
       if (!weeklyPrice || !start || !end) {
         summary.textContent = "Choose the season dates and a weekly price. Monthly invoices will count the actual service weeks in each month.";
         return;
       }
       try {
-        const billing = calculateWeeklySchedule(weeklyPrice, start, end);
+        const billing = calculateJobSchedule(weeklyPrice, start, end, frequency);
         const monthLabel = new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" });
         summary.textContent = `${billing.serviceWeeks} scheduled service weeks. ${monthLabel}: ${billing.serviceWeeksInBillingMonth} week${billing.serviceWeeksInBillingMonth === 1 ? "" : "s"} = ${fixedMoney(billing.monthlyCharge)}. Season total: ${fixedMoney(billing.seasonTotal)}.`;
       } catch (error) {
         summary.textContent = error.message;
       }
+    }
+
+    function refreshOwnerJobFrequencyFields() {
+      const recurring = ["Weekly", "Bi-Weekly"].includes($("#owner_job_frequency").value);
+      const priceLabel = document.querySelector('label[for="owner_job_weekly_price"]');
+      const startLabel = document.querySelector('label[for="owner_job_scheduled_date"]');
+      const endWrap = $("#owner_job_end_date")?.closest("div");
+      const annualWrap = $("#owner_job_annual_price")?.closest("div");
+      if (priceLabel) priceLabel.textContent = recurring ? "Price per service week" : "Price per visit";
+      if (startLabel) startLabel.textContent = recurring ? "Season start" : "Service date";
+      if (endWrap) endWrap.hidden = !recurring;
+      if (annualWrap) annualWrap.hidden = !recurring;
     }
 
     function syncOwnerSeasonTotalFromWeekly() {
@@ -8316,10 +8353,17 @@
       const weeklyPrice = Number($("#owner_job_weekly_price").value);
       const start = $("#owner_job_scheduled_date").value;
       const end = $("#owner_job_end_date").value;
+      const frequency = $("#owner_job_frequency").value;
       const fixedSeasonTotal = Number($("#owner_job_annual_price").value);
+      if (!["Weekly", "Bi-Weekly"].includes(frequency)) {
+        return {
+          annualPrice: null,
+          monthlyPrice: weeklyPrice > 0 ? weeklyPrice.toFixed(2) : (fixedSeasonTotal > 0 ? fixedSeasonTotal.toFixed(2) : null)
+        };
+      }
       if (weeklyPrice > 0) {
         if (!start || !end) throw new Error("Season start and season end are required for weekly billing.");
-        const billing = calculateWeeklySchedule(weeklyPrice, start, end);
+        const billing = calculateJobSchedule(weeklyPrice, start, end, frequency);
         return {
           annualPrice: billing.seasonTotal.toFixed(2),
           monthlyPrice: billing.monthlyCharge.toFixed(2)
@@ -14468,6 +14512,7 @@
       const employeeSelect = card.querySelector(".employee-assign-input");
       const assigned_employee_id = employeeSelect?.value || null;
       const assigned_employee_name = employeeSelect?.selectedOptions?.[0]?.dataset.name || null;
+      const selectedJob = adminJobRows.find((entry) => entry.id === id) || {};
       button.disabled = true;
       let actionFeedback = "";
       try {
@@ -14494,7 +14539,7 @@
         } else if (action === "schedule") {
           if (weekly_price > 0) {
             if (!scheduled_date || !schedule_end_date) throw new Error("Season start and season end are required for weekly billing.");
-            const billing = calculateWeeklySchedule(weekly_price, scheduled_date, schedule_end_date);
+            const billing = calculateJobSchedule(weekly_price, scheduled_date, schedule_end_date, selectedJob.schedule_frequency || "Weekly");
             annual_price = billing.seasonTotal.toFixed(2);
             monthly_price = billing.monthlyCharge.toFixed(2);
           }
@@ -14519,7 +14564,7 @@
           const data = await requestJson("employee-agreements", { method: "POST", headers: adminHeaders(), body: JSON.stringify({ action: "send", job_id: id, scope, pay_amount: pay, due_date: due }) });
           actionFeedback = data.email?.sent ? "Work agreement emailed to the assigned employee." : (data.email?.reason || data.email?.error || "Agreement saved. Email was not sent.");
         } else {
-          const selectedJob = adminJobRows.find((entry) => entry.id === id);
+           const selectedJob = adminJobRows.find((entry) => entry.id === id);
           const fertilizer = action === "completed" && /fertiliz|fertiliser|\bfert\b/i.test(String(selectedJob?.service_type || ""));
           const applicationAmount = fertilizer ? prompt("How much fertilizer did you apply? (Example: 22 lb, 3 bags, or 1.5 gal)") : "";
           if (fertilizer && applicationAmount === null) return;
