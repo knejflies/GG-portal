@@ -3766,7 +3766,7 @@
 
         <div class="payment-card" id="autopay-card">
           <div class="invoice-head"><h3>Secure AutoPay</h3><span id="autopay-status" class="badge">Checking</span></div>
-          <p id="autopay-method" class="muted">Connect ACH securely through Helcim. ACH is preferred to reduce processing costs; Green Grin never receives or stores your bank details.</p>
+          <p id="autopay-method" class="muted">Connect a card securely through Helcim. Green Grin never receives or stores your full card number or security code.</p>
           <form id="autopay-form">
             <div class="two">
               <div><label for="autopay-mode">Billing choice</label><select id="autopay-mode"><option value="Review first">Review each invoice first</option><option value="Automatic">Charge automatically</option></select></div>
@@ -3778,7 +3778,7 @@
             </div>
             <fieldset><legend>Services this authorization covers</legend><div class="checklist"><label class="check"><input class="autopay-service" type="checkbox" value="Mowing" checked /> Mowing</label><label class="check"><input class="autopay-service" type="checkbox" value="Fertilizer" /> Fertilizer</label><label class="check"><input class="autopay-service" type="checkbox" value="Spraying" /> Spraying</label><label class="check"><input class="autopay-service" type="checkbox" value="Irrigation" /> Irrigation</label><label class="check"><input class="autopay-service" type="checkbox" value="Cleanup" /> Cleanup</label><label class="check"><input class="autopay-service" type="checkbox" value="Landscaping" /> Landscaping</label></div></fieldset>
             <label class="approval-consent"><input id="autopay-consent" type="checkbox" /><span>I authorize Green Grin Lawns to charge the saved payment method for the selected services under the limits shown. I may revoke authorization before a future charge.</span></label>
-            <div class="row-actions"><button id="autopay-connect" class="button" type="submit">Connect ACH Securely</button><button id="autopay-revoke" class="button ghost" type="button" hidden>Turn Off AutoPay</button></div>
+            <div class="row-actions"><button id="autopay-connect" class="button" type="submit">Connect Card Securely</button><button id="autopay-revoke" class="button ghost" type="button" hidden>Turn Off AutoPay</button></div>
           </form>
           <div id="autopay-result" aria-live="polite"></div>
         </div>
@@ -6751,7 +6751,7 @@
       } else {
         status.textContent = "Not connected";
         methodText.textContent = "Connect ACH securely through Helcim. ACH is preferred to reduce processing costs; Green Grin never receives or stores your bank details.";
-        $("#autopay-connect").textContent = "Connect ACH Securely";
+        $("#autopay-connect").textContent = "Connect Card Securely";
         $("#autopay-revoke").hidden = true;
       }
     }
@@ -6787,7 +6787,7 @@
       } catch (error) {
         result.innerHTML = notice(error.message, true);
         button.disabled = false;
-        button.textContent = "Connect ACH Securely";
+        button.textContent = "Connect Card Securely";
       }
     });
 
@@ -6833,13 +6833,13 @@
       const button = $("#autopay-connect");
       const result = $("#autopay-result");
       if (event.data.eventStatus === "ABORTED") {
-        result.innerHTML = notice("The payment method was not connected. Check the bank details and try again.", true);
+        result.innerHTML = notice("The card was not connected. Check the card details and try again.", true);
         button.disabled = false;
-        button.textContent = "Connect ACH Securely";
+        button.textContent = "Connect Card Securely";
       }
       if (event.data.eventStatus === "HIDE") {
         button.disabled = false;
-        if (!result.textContent.includes("connected")) button.textContent = "Connect ACH Securely";
+        if (!result.textContent.includes("connected")) button.textContent = "Connect Card Securely";
       }
       if (event.data.eventStatus !== "SUCCESS") return;
       try {
