@@ -335,8 +335,8 @@ async function confirmInvoiceCheckout(user, body) {
   const isAch = Boolean(transaction?.bankToken) || String(transaction?.type || "").toUpperCase() === "WITHDRAWAL";
   const authStatus = String(transaction?.statusAuth || transaction?.status || "").toUpperCase();
   const clearingStatus = String(transaction?.statusClearing || "").toUpperCase();
-  const approved = isAch ? ["APPROVED", "1"].includes(authStatus) && ["", "OPENED", "0", "1"].includes(clearingStatus) : /^approved$/i.test(authStatus);
-  const pending = isAch && ["PENDING", "5", "OPENED", "0"].includes(authStatus || clearingStatus);
+  const approved = isAch ? ["APPROVED", "1"].includes(authStatus) && ["1", "CLOSED", "SETTLED"].includes(clearingStatus) : /^approved$/i.test(authStatus);
+  const pending = isAch && !approved && (["PENDING", "5", "APPROVED", "1"].includes(authStatus) || ["OPENED", "0"].includes(clearingStatus));
   if (!approved && !pending) throw new Error(String(transaction?.errors || (isAch ? "ACH payment was declined." : "Card payment was declined.")));
   const paymentMethod = isAch ? "Helcim ACH" : "Helcim card";
   const update = approved ? { status: "Paid", charge_status: "Paid", provider: "Helcim", provider_payment_ref: String(transaction.transactionId || ""), payment_method: paymentMethod, payment_reference: String(transaction.transactionId || ""), payment_confirmed_at: new Date().toISOString() } : { charge_status: "Pending", provider: "Helcim", provider_payment_ref: String(transaction.transactionId || ""), payment_method: paymentMethod, payment_reference: String(transaction.transactionId || ""), payment_pending_at: new Date().toISOString() };
