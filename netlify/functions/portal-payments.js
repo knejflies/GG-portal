@@ -8,6 +8,8 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const ADMIN_PIN = process.env.GREEN_GRIN_ADMIN_PIN;
 const HELCIM_API_TOKEN = process.env.HELCIM_API_TOKEN || process.env.Green_Grin_Portal_Payments || "";
 const HELCIM_API_URL = "https://api.helcim.com/v2";
+// ACH is the default lower-cost method. Set GREEN_GRIN_HELCIM_PAYMENT_METHOD=cc-ach to offer both.
+const HELCIM_PAYMENT_METHOD = ["ach", "cc", "cc-ach"].includes(String(process.env.GREEN_GRIN_HELCIM_PAYMENT_METHOD || "").toLowerCase()) ? String(process.env.GREEN_GRIN_HELCIM_PAYMENT_METHOD).toLowerCase() : "ach";
 const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
 const RECEIPT_FROM = process.env.GREEN_GRIN_INVOICE_FROM || "Green Grin Lawns <ken@greengrinlawns.com>";
 const PORTAL_URL = process.env.GREEN_GRIN_PORTAL_URL || "https://portal.greengrinlawns.com/portal/";
@@ -161,7 +163,7 @@ function cleanConsent(body) {
     max_cycle_charge: body.max_cycle_charge === "" || body.max_cycle_charge == null ? null : Math.max(0, Number(body.max_cycle_charge) || 0),
     max_extra_price: body.max_extra_price === "" || body.max_extra_price == null ? null : Math.max(0, Number(body.max_extra_price) || 0),
     advance_notice_days: Math.min(30, Math.max(0, Math.round(Number(body.advance_notice_days) || 0))),
-    authorization_version: "helcim-card-v1",
+    authorization_version: "helcim-ach-v1",
     accepted_text: "I authorize Green Grin Lawns to charge the saved payment method for the selected services under the limits shown. I may revoke authorization before a future charge."
   };
 }
@@ -197,7 +199,8 @@ async function initializeAutopay(user, body) {
     paymentType: "verify",
     amount: 0,
     currency: "USD",
-    paymentMethod: "cc",
+    paymentMethod: HELCIM_PAYMENT_METHOD,
+    setAsDefaultPaymentMethod: 1,
     language: "en",
     ...(existing?.provider_customer_ref ? { customerCode: existing.provider_customer_ref } : { displayContactFields: 1 })
   };
@@ -230,8 +233,12 @@ async function confirmAutopay(user, body) {
   const returnedHash = message?.hash;
   if (!validateCheckoutResponse(rawData, returnedHash, session.secret_token)) throw new Error("Helcim response validation failed.");
   const transaction = typeof rawData === "string" ? JSON.parse(rawData) : rawData;
-  if (!/^approv(?:ed|al)$/i.test(String(transaction?.status || transaction?.statusAuth || ""))) throw new Error("Helcim did not approve the payment-method verification.");
-  if (!transaction?.cardToken) throw new Error("Helcim did not return a reusable card token.");
+  const providerMethodRef = transaction?.bankToken || transaction?.cardToken;
+  const isAch = Boolean(transaction?.bankToken) || String(transaction?.type || "").toUpperCase() === "WITHDRAWAL";
+  const authStatus = String(transaction?.statusAuth || transaction?.status || "").toUpperCase();
+  const approvedOrPending = isAch ? ["APPROVED", "PENDING", "1", "5"].includes(authStatus) : /^approv(?:ed|al)$/i.test(authStatus);
+  if (!approvedOrPending) throw new Error("Helcim did not approve the payment-method verification.");
+  if (!providerMethodRef) throw new Error("Helcim did not return a reusable payment token.");
 
   await supabase(`green_grin_payment_methods?customer_user_id=eq.${encodeURIComponent(user.id)}&property_id=eq.${encodeURIComponent(session.property_id)}&status=eq.Active`, {
     method: "PATCH", body: JSON.stringify({ status: "Replaced", updated_at: new Date().toISOString() })
@@ -243,11 +250,11 @@ async function confirmAutopay(user, body) {
       property_id: session.property_id,
       provider: "Helcim",
       provider_customer_ref: transaction.customerCode || null,
-      provider_method_ref: transaction.cardToken,
-      brand: transaction.cardType || "Card",
-      last_four: maskedCardNumber(transaction.cardNumber),
-      expiry_month: transaction.cardExpiry ? Number(String(transaction.cardExpiry).slice(0, 2)) || null : null,
-      expiry_year: transaction.cardExpiry ? Number(String(transaction.cardExpiry).slice(-2)) || null : null,
+      provider_method_ref: providerMethodRef,
+      brand: isAch ? "ACH Bank" : (transaction.cardType || "Card"),
+      last_four: maskedCardNumber(isAch ? transaction.bankAccountNumber : transaction.cardNumber),
+      expiry_month: isAch ? null : (transaction.cardExpiry ? Number(String(transaction.cardExpiry).slice(0, 2)) || null : null),
+      expiry_year: isAch ? null : (transaction.cardExpiry ? Number(String(transaction.cardExpiry).slice(-2)) || null : null),
       status: "Active",
       verified_at: new Date().toISOString()
     })
@@ -265,7 +272,7 @@ async function confirmAutopay(user, body) {
     provider: "helcim",
     provider_customer_ref: transaction.customerCode || null,
     payment_method_ref: method?.id || null,
-    authorization_version: consent.authorization_version || "helcim-card-v1",
+    authorization_version: consent.authorization_version || (isAch ? "helcim-ach-v1" : "helcim-card-v1"),
     authorized_at: new Date().toISOString(),
     revoked_at: null,
     status: "Active",
@@ -305,7 +312,7 @@ async function initializeInvoiceCheckout(user, body) {
   if (String(invoice.status).toLowerCase() === "paid") return { alreadyPaid: true, invoice };
   const amount = Number(invoice.amount || 0);
   if (!(amount > 0)) throw new Error("This invoice does not have a payable balance.");
-  const checkout = await helcim("/helcim-pay/initialize", { method: "POST", body: JSON.stringify({ paymentType: "purchase", amount, currency: "USD", paymentMethod: "cc", language: "en", displayContactFields: 1 }) });
+  const checkout = await helcim("/helcim-pay/initialize", { method: "POST", body: JSON.stringify({ paymentType: "purchase", amount, currency: "USD", paymentMethod: HELCIM_PAYMENT_METHOD, language: "en", displayContactFields: 1 }) });
   if (!checkout.checkoutToken || !checkout.secretToken) throw new Error("Helcim did not return a checkout session.");
   await supabase("green_grin_invoice_checkout_sessions", { method: "POST", body: JSON.stringify({ checkout_token: checkout.checkoutToken, secret_token: checkout.secretToken, invoice_id: invoice.id, customer_user_id: user?.id || null, amount, expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString() }) });
   return { checkout_token: checkout.checkoutToken, expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString() };
@@ -325,18 +332,24 @@ async function confirmInvoiceCheckout(user, body) {
   const rawData = message?.rawDataResponse ?? message?.data;
   if (!validateCheckoutResponse(rawData, message?.hash, session.secret_token)) throw new Error("Helcim response validation failed.");
   const transaction = typeof rawData === "string" ? JSON.parse(rawData) : rawData;
-  const approved = /^approved$/i.test(String(transaction?.status || transaction?.statusAuth || ""));
-  if (!approved) throw new Error(String(transaction?.errors || "Card payment was declined."));
-  const updated = await supabase(`green_grin_invoices?id=eq.${encodeURIComponent(session.invoice_id)}&status=neq.Paid`, { method: "PATCH", body: JSON.stringify({ status: "Paid", charge_status: "Paid", provider: "Helcim", provider_payment_ref: String(transaction.transactionId || ""), payment_method: "Helcim card", payment_reference: String(transaction.transactionId || ""), payment_confirmed_at: new Date().toISOString() }) });
+  const isAch = Boolean(transaction?.bankToken) || String(transaction?.type || "").toUpperCase() === "WITHDRAWAL";
+  const authStatus = String(transaction?.statusAuth || transaction?.status || "").toUpperCase();
+  const clearingStatus = String(transaction?.statusClearing || "").toUpperCase();
+  const approved = isAch ? ["APPROVED", "1"].includes(authStatus) && ["", "OPENED", "0", "1"].includes(clearingStatus) : /^approved$/i.test(authStatus);
+  const pending = isAch && ["PENDING", "5", "OPENED", "0"].includes(authStatus || clearingStatus);
+  if (!approved && !pending) throw new Error(String(transaction?.errors || (isAch ? "ACH payment was declined." : "Card payment was declined.")));
+  const paymentMethod = isAch ? "Helcim ACH" : "Helcim card";
+  const update = approved ? { status: "Paid", charge_status: "Paid", provider: "Helcim", provider_payment_ref: String(transaction.transactionId || ""), payment_method: paymentMethod, payment_reference: String(transaction.transactionId || ""), payment_confirmed_at: new Date().toISOString() } : { charge_status: "Pending", provider: "Helcim", provider_payment_ref: String(transaction.transactionId || ""), payment_method: paymentMethod, payment_reference: String(transaction.transactionId || ""), payment_pending_at: new Date().toISOString() };
+  const updated = await supabase(`green_grin_invoices?id=eq.${encodeURIComponent(session.invoice_id)}&status=neq.Paid`, { method: "PATCH", body: JSON.stringify(update) });
   await supabase(`green_grin_invoice_checkout_sessions?checkout_token=eq.${encodeURIComponent(checkoutToken)}&completed_at=is.null`, { method: "PATCH", body: JSON.stringify({ completed_at: new Date().toISOString() }) });
   const invoice = updated?.[0];
   if (!invoice) {
     const paid = await supabase(`green_grin_invoices?select=*&id=eq.${encodeURIComponent(session.invoice_id)}&limit=1`);
     return { duplicate: true, invoice: paid?.[0] || null };
   }
-  await supabase("green_grin_billing_audit_log", { method: "POST", body: JSON.stringify({ customer_user_id: invoice.customer_user_id, property_id: invoice.property_id, invoice_id: invoice.id, actor_type: "Customer", action: "payment.approved", details: { provider: "Helcim", transaction_id: transaction.transactionId || null, amount: invoice.amount } }) }).catch(() => null);
-  const receipt = await sendReceiptOnce(invoice).catch((error) => ({ sent: false, error: error.message || "Receipt email failed." }));
-  return { duplicate: false, approved: true, invoice, transaction_id: transaction.transactionId || null, receipt };
+  await supabase("green_grin_billing_audit_log", { method: "POST", body: JSON.stringify({ customer_user_id: invoice.customer_user_id, property_id: invoice.property_id, invoice_id: invoice.id, actor_type: "Customer", action: approved ? "payment.approved" : "payment.pending", details: { provider: "Helcim", method: paymentMethod, transaction_id: transaction.transactionId || null, amount: invoice.amount } }) }).catch(() => null);
+  const receipt = approved ? await sendReceiptOnce(invoice).catch((error) => ({ sent: false, error: error.message || "Receipt email failed." })) : null;
+  return { duplicate: false, approved, pending, invoice, transaction_id: transaction.transactionId || null, receipt };
 }
 
 async function chargeInvoice(event, body, options = {}) {
