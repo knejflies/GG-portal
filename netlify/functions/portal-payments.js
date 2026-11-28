@@ -163,7 +163,7 @@ function cleanConsent(body) {
     max_cycle_charge: body.max_cycle_charge === "" || body.max_cycle_charge == null ? null : Math.max(0, Number(body.max_cycle_charge) || 0),
     max_extra_price: body.max_extra_price === "" || body.max_extra_price == null ? null : Math.max(0, Number(body.max_extra_price) || 0),
     advance_notice_days: Math.min(30, Math.max(0, Math.round(Number(body.advance_notice_days) || 0))),
-    authorization_version: "helcim-card-v1",
+    authorization_version: "helcim-v1",
     accepted_text: "I authorize Green Grin Lawns to charge the saved payment method for the selected services under the limits shown. I may revoke authorization before a future charge."
   };
 }
