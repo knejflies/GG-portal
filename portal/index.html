@@ -6746,7 +6746,7 @@
         $("#autopay-notice-days").value = String(authorization.advance_notice_days ?? 3);
         const allowed = new Set((authorization.authorized_services || []).map((value) => String(value).toLowerCase()));
         document.querySelectorAll(".autopay-service").forEach((input) => { input.checked = allowed.has(input.value.toLowerCase()); });
-        $("#autopay-connect").textContent = "Replace Saved Payment Method";
+        $("#autopay-connect").textContent = "Replace Saved Card";
         $("#autopay-revoke").hidden = false;
       } else {
         status.textContent = "Not connected";
