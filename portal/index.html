@@ -3766,7 +3766,7 @@
 
         <div class="payment-card" id="autopay-card">
           <div class="invoice-head"><h3>Secure AutoPay</h3><span id="autopay-status" class="badge">Checking</span></div>
-          <p id="autopay-method" class="muted">Connect a card through Helcim. Green Grin never receives or stores your full card number or security code.</p>
+          <p id="autopay-method" class="muted">Connect ACH securely through Helcim. ACH is preferred to reduce processing costs; Green Grin never receives or stores your bank details.</p>
           <form id="autopay-form">
             <div class="two">
               <div><label for="autopay-mode">Billing choice</label><select id="autopay-mode"><option value="Review first">Review each invoice first</option><option value="Automatic">Charge automatically</option></select></div>
@@ -3778,7 +3778,7 @@
             </div>
             <fieldset><legend>Services this authorization covers</legend><div class="checklist"><label class="check"><input class="autopay-service" type="checkbox" value="Mowing" checked /> Mowing</label><label class="check"><input class="autopay-service" type="checkbox" value="Fertilizer" /> Fertilizer</label><label class="check"><input class="autopay-service" type="checkbox" value="Spraying" /> Spraying</label><label class="check"><input class="autopay-service" type="checkbox" value="Irrigation" /> Irrigation</label><label class="check"><input class="autopay-service" type="checkbox" value="Cleanup" /> Cleanup</label><label class="check"><input class="autopay-service" type="checkbox" value="Landscaping" /> Landscaping</label></div></fieldset>
             <label class="approval-consent"><input id="autopay-consent" type="checkbox" /><span>I authorize Green Grin Lawns to charge the saved payment method for the selected services under the limits shown. I may revoke authorization before a future charge.</span></label>
-            <div class="row-actions"><button id="autopay-connect" class="button" type="submit">Connect Card Securely</button><button id="autopay-revoke" class="button ghost" type="button" hidden>Turn Off AutoPay</button></div>
+            <div class="row-actions"><button id="autopay-connect" class="button" type="submit">Connect ACH Securely</button><button id="autopay-revoke" class="button ghost" type="button" hidden>Turn Off AutoPay</button></div>
           </form>
           <div id="autopay-result" aria-live="polite"></div>
         </div>
@@ -6746,12 +6746,12 @@
         $("#autopay-notice-days").value = String(authorization.advance_notice_days ?? 3);
         const allowed = new Set((authorization.authorized_services || []).map((value) => String(value).toLowerCase()));
         document.querySelectorAll(".autopay-service").forEach((input) => { input.checked = allowed.has(input.value.toLowerCase()); });
-        $("#autopay-connect").textContent = "Replace Saved Card";
+        $("#autopay-connect").textContent = "Replace Saved Payment Method";
         $("#autopay-revoke").hidden = false;
       } else {
         status.textContent = "Not connected";
-        methodText.textContent = "Connect a card through Helcim. Green Grin never receives or stores your full card number or security code.";
-        $("#autopay-connect").textContent = "Connect Card Securely";
+        methodText.textContent = "Connect ACH securely through Helcim. ACH is preferred to reduce processing costs; Green Grin never receives or stores your bank details.";
+        $("#autopay-connect").textContent = "Connect ACH Securely";
         $("#autopay-revoke").hidden = true;
       }
     }
@@ -6781,13 +6781,13 @@
           body: JSON.stringify({ action: "initialize-autopay", billing_mode: $("#autopay-mode").value, max_cycle_charge: $("#autopay-cycle-limit").value, max_extra_price: $("#autopay-extra-limit").value, advance_notice_days: $("#autopay-notice-days").value, authorized_services: services, consent: true })
         });
         helcimCheckoutToken = data.checkout_token;
-        result.innerHTML = notice("Complete the secure Helcim card verification.");
+        result.innerHTML = notice("Complete the secure Helcim ACH authorization.");
         if (typeof window.appendHelcimPayIframe !== "function") throw new Error("Secure checkout did not load. Refresh the page and try again.");
         window.appendHelcimPayIframe(helcimCheckoutToken);
       } catch (error) {
         result.innerHTML = notice(error.message, true);
         button.disabled = false;
-        button.textContent = "Connect Card Securely";
+        button.textContent = "Connect ACH Securely";
       }
     });
 
@@ -6814,32 +6814,32 @@
         const result = $("#billing-result");
         const cardButton = document.querySelector(`button[data-card-pay="${CSS.escape(invoiceCheckoutId)}"]`);
         if (event.data.eventStatus === "ABORTED") {
-          result.innerHTML = notice("The card payment was cancelled or declined. The invoice remains open.", true);
-          if (cardButton) { cardButton.disabled = false; cardButton.textContent = "Pay with Card"; }
+          result.innerHTML = notice("The payment was cancelled or declined. The invoice remains open.", true);
+          if (cardButton) { cardButton.disabled = false; cardButton.textContent = "Pay securely"; }
           invoiceCheckoutToken = ""; invoiceCheckoutId = "";
           return;
         }
         if (event.data.eventStatus === "HIDE") return;
         if (event.data.eventStatus !== "SUCCESS") return;
         try {
-          result.innerHTML = notice("Confirming your card payment...");
+          result.innerHTML = notice("Confirming your secure payment...");
           const data = await requestJson("portal-payments", { method: "POST", body: JSON.stringify({ action: "confirm-invoice-checkout", checkout_token: invoiceCheckoutToken, response: event.data.eventMessage }) });
           await loadAccountData();
           result.innerHTML = notice(data.receipt?.sent ? "Payment approved. Your invoice is paid and a receipt was emailed." : "Payment approved. Your invoice is paid.");
         } catch (error) { result.innerHTML = notice(error.message, true); }
-        finally { invoiceCheckoutToken = ""; invoiceCheckoutId = ""; if (cardButton) { cardButton.disabled = false; cardButton.textContent = "Pay with Card"; } }
+        finally { invoiceCheckoutToken = ""; invoiceCheckoutId = ""; if (cardButton) { cardButton.disabled = false; cardButton.textContent = "Pay securely"; } }
         return;
       }
       const button = $("#autopay-connect");
       const result = $("#autopay-result");
       if (event.data.eventStatus === "ABORTED") {
-        result.innerHTML = notice("The card was not connected. Check the card details and try again.", true);
+        result.innerHTML = notice("The payment method was not connected. Check the bank details and try again.", true);
         button.disabled = false;
-        button.textContent = "Connect Card Securely";
+        button.textContent = "Connect ACH Securely";
       }
       if (event.data.eventStatus === "HIDE") {
         button.disabled = false;
-        if (!result.textContent.includes("connected")) button.textContent = "Connect Card Securely";
+        if (!result.textContent.includes("connected")) button.textContent = "Connect ACH Securely";
       }
       if (event.data.eventStatus !== "SUCCESS") return;
       try {
@@ -6876,9 +6876,9 @@
       return `
         <div class="payment-options">
           <div class="payment-card">
-            <h3>Pay with card</h3>
+            <h3>Pay securely with ACH</h3>
             <p>Pay this invoice securely through Helcim. Green Grin does not store your card number.</p>
-            <button class="button" type="button" data-card-pay="${cleanText(invoice.id)}">Pay ${cleanText(money(invoice.amount))} with Card</button>
+            <button class="button" type="button" data-card-pay="${cleanText(invoice.id)}">Pay ${cleanText(money(invoice.amount))} securely</button>
             <div id="card-checkout-${cleanText(invoice.id)}" aria-live="polite"></div>
           </div>
           <div class="payment-card">
@@ -6986,7 +6986,7 @@
             if (data.alreadyPaid) { await loadAccountData(); return; }
             invoiceCheckoutToken = data.checkout_token;
             invoiceCheckoutId = cardButton.dataset.cardPay;
-            if (typeof window.appendHelcimPayIframe !== "function") throw new Error("Secure card checkout did not load. Refresh the page and try again.");
+            if (typeof window.appendHelcimPayIframe !== "function") throw new Error("Secure checkout did not load. Refresh the page and try again.");
             window.appendHelcimPayIframe(invoiceCheckoutToken);
             cardButton.textContent = "Secure checkout opened";
           } catch (error) {
