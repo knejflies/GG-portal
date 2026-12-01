@@ -6130,6 +6130,10 @@
 
         <div class="card owner-only">
           <h2>Recent invoices</h2>
+          <div class="paid-invoice-tools" style="margin: 12px 0 14px">
+            <label for="invoice-search">Search invoices</label>
+            <input id="invoice-search" placeholder="Search by customer, invoice number, phone, status, service, or amount" />
+          </div>
           <div id="invoice-list" class="status-box">
             <div class="invoice">
               <div class="invoice-head"><strong>No invoices yet</strong><span class="badge warn">Draft</span></div>
@@ -10395,9 +10399,13 @@
     function renderInvoiceDrafts() {
       const openInvoices = invoiceDrafts.filter((invoice) => !isPaidInvoice(invoice));
       renderBookkeepingSummary();
-      $("#invoice-list").innerHTML = openInvoices.length
-        ? openInvoices.map((invoice) => invoiceListCard(invoice)).join("")
-        : `<div class="invoice"><div class="invoice-head"><strong>No invoices yet</strong><span class="badge warn">Draft</span></div></div>`;
+      const search = ($("#invoice-search")?.value || "").trim().toLowerCase();
+      const filtered = search
+        ? openInvoices.filter((invoice) => invoiceSearchText(invoice).includes(search))
+        : openInvoices;
+      $("#invoice-list").innerHTML = filtered.length
+        ? filtered.map((invoice) => invoiceListCard(invoice)).join("")
+        : `<div class="invoice"><div class="invoice-head"><strong>${search ? "No matching invoices" : "No invoices yet"}</strong><span class="badge warn">Draft</span></div></div>`;
       renderPaidInvoices();
     }
 
@@ -13406,6 +13414,7 @@
 
     $("#invoice-list").addEventListener("click", handleInvoiceAction);
     $("#paid-invoice-list").addEventListener("click", handleInvoiceAction);
+    $("#invoice-search").addEventListener("input", renderInvoiceDrafts);
     $("#paid-invoice-search").addEventListener("input", renderPaidInvoices);
 
     function downloadAccountingCsv(filename, headers, rows) {
