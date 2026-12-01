@@ -6052,6 +6052,10 @@
               <div>
                 <label for="invoice_customer">Customer</label>
                 <input id="invoice_customer_search" placeholder="Type to search customers" autocomplete="off" />
+                <select id="invoice_customer_scope" style="margin-top: 8px">
+                  <option value="active">Active customers</option>
+                  <option value="all">All customers, including archived</option>
+                </select>
                 <select id="invoice_customer">
                   <option value="">Choose customer</option>
                   <option value="manual">One-time customer / manual entry</option>
@@ -10426,7 +10430,7 @@
       select.innerHTML = `<option value="">Choose customer</option><option value="manual">One-time customer / manual entry</option>` + (matches.length
         ? matches.map(({ customer, index }) => {
             const code = customer.customer_code ? `${customer.customer_code} - ` : "";
-            const label = `${code}${customer.name}${customer.phone ? ` (${customer.phone})` : ""}`;
+            const label = `${code}${customer.name}${customer.phone ? ` (${customer.phone})` : ""}${customer.active === false ? " [Archived]" : ""}`;
             return `<option value="${index}">${cleanText(label)}</option>`;
           }).join("")
         : "");
@@ -10465,7 +10469,8 @@
     async function loadInvoiceCustomers() {
       if (!hasAccountingAccess()) return;
       try {
-        const data = await requestJson("portal-customers?admin=1", { headers: adminHeaders() });
+        const scope = $("#invoice_customer_scope")?.value || "active";
+        const data = await requestJson(`portal-customers?admin=1${scope === "all" ? "&include_archived=1" : ""}`, { headers: adminHeaders() });
         invoiceCustomers = data.customers || [];
         renderInvoiceCustomerOptions();
       } catch (error) {
@@ -13295,6 +13300,7 @@
       }]);
     });
     $("#invoice_customer_search").addEventListener("input", renderInvoiceCustomerOptions);
+    $("#invoice_customer_scope").addEventListener("change", loadInvoiceCustomers);
 
     function fillInvoiceForm(invoice) {
       openTab("invoices");

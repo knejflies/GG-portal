@@ -210,8 +210,9 @@ exports.handler = async (event) => {
   try {
     if (event.httpMethod === "GET") {
       await requireAccounting(event, supabase);
-      const customers = await supabase("green_grin_customers?select=*&active=eq.true&order=customer_code.asc.nullslast,created_at.desc&limit=300");
-      const properties = await supabase("green_grin_properties?select=*&active=eq.true&order=created_at.desc&limit=500");
+      const includeArchived = new URL(event.rawUrl || "http://localhost").searchParams.get("include_archived") === "1";
+      const customers = await supabase(`green_grin_customers?select=*${includeArchived ? "" : "&active=eq.true"}&order=customer_code.asc.nullslast,created_at.desc&limit=500`);
+      const properties = await supabase(`green_grin_properties?select=*${includeArchived ? "" : "&active=eq.true"}&order=created_at.desc&limit=800`);
       const jobs = await supabase("green_grin_jobs?select=*&order=created_at.desc&limit=500");
       const devices = await supabase("green_grin_push_subscriptions?select=owner_email,customer_user_id,customer_code,updated_at&active=eq.true&owner_type=eq.customer&limit=1000").catch(() => []);
       // Some legacy customers were created from a signup before lead attribution
