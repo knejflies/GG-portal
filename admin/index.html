@@ -6051,8 +6051,10 @@
             <div class="two">
               <div>
                 <label for="invoice_customer">Customer</label>
+                <input id="invoice_customer_search" placeholder="Type to search customers" autocomplete="off" />
                 <select id="invoice_customer">
-                  <option value="">Load customers first</option>
+                  <option value="">Choose customer</option>
+                  <option value="manual">One-time customer / manual entry</option>
                 </select>
               </div>
               <div>
@@ -10413,8 +10415,16 @@
       const select = $("#invoice_customer");
       if (!select) return;
       const previous = select.value;
-      select.innerHTML = `<option value="">Choose customer</option><option value="manual">One-time customer / manual entry</option>` + (invoiceCustomers.length
-        ? invoiceCustomers.map((customer, index) => {
+      const query = ($("#invoice_customer_search")?.value || "").trim().toLowerCase();
+      const matches = invoiceCustomers
+        .map((customer, index) => ({ customer, index }))
+        .filter(({ customer }) => !query || [customer.customer_code, customer.name, customer.phone, customer.email].some((value) => String(value || "").toLowerCase().includes(query)));
+      const selectedIndex = Number(previous);
+      if (Number.isInteger(selectedIndex) && invoiceCustomers[selectedIndex] && !matches.some(({ index }) => index === selectedIndex)) {
+        matches.unshift({ customer: invoiceCustomers[selectedIndex], index: selectedIndex });
+      }
+      select.innerHTML = `<option value="">Choose customer</option><option value="manual">One-time customer / manual entry</option>` + (matches.length
+        ? matches.map(({ customer, index }) => {
             const code = customer.customer_code ? `${customer.customer_code} - ` : "";
             const label = `${code}${customer.name}${customer.phone ? ` (${customer.phone})` : ""}`;
             return `<option value="${index}">${cleanText(label)}</option>`;
@@ -13284,6 +13294,7 @@
         rate: Number(amount) || 0
       }]);
     });
+    $("#invoice_customer_search").addEventListener("input", renderInvoiceCustomerOptions);
 
     function fillInvoiceForm(invoice) {
       openTab("invoices");
