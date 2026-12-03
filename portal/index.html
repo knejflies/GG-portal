@@ -6771,7 +6771,7 @@
         $("#autopay-revoke").hidden = false;
       } else {
         status.textContent = "Not connected";
-        methodText.textContent = "Connect ACH securely through Helcim. ACH is preferred to reduce processing costs; Green Grin never receives or stores your bank details.";
+        methodText.textContent = "Connect a card securely through Helcim. Green Grin never receives or stores your card number.";
         $("#autopay-connect").textContent = "Connect Card Securely";
         $("#autopay-revoke").hidden = true;
       }
@@ -6802,7 +6802,7 @@
           body: JSON.stringify({ action: "initialize-autopay", billing_mode: $("#autopay-mode").value, max_cycle_charge: $("#autopay-cycle-limit").value, max_extra_price: $("#autopay-extra-limit").value, advance_notice_days: $("#autopay-notice-days").value, authorized_services: services, consent: true })
         });
         helcimCheckoutToken = data.checkout_token;
-        result.innerHTML = notice("Complete the secure Helcim ACH authorization.");
+        result.innerHTML = notice("Complete the secure Helcim card authorization.");
         if (typeof window.appendHelcimPayIframe !== "function") throw new Error("Secure checkout did not load. Refresh the page and try again.");
         window.appendHelcimPayIframe(helcimCheckoutToken);
       } catch (error) {
@@ -6846,7 +6846,7 @@
           result.innerHTML = notice("Confirming your secure payment...");
           const data = await requestJson("portal-payments", { method: "POST", body: JSON.stringify({ action: "confirm-invoice-checkout", checkout_token: invoiceCheckoutToken, response: event.data.eventMessage }) });
           await loadAccountData();
-          result.innerHTML = notice(data.pending ? "ACH payment submitted securely. It is pending bank settlement; we will mark the invoice paid and email your receipt when it clears." : (data.receipt?.sent ? "Payment approved. Your invoice is paid and a receipt was emailed." : "Payment approved. Your invoice is paid."));
+          result.innerHTML = notice(data.pending ? "Payment submitted securely and is pending confirmation. We will mark the invoice paid and email your receipt when it clears." : (data.receipt?.sent ? "Payment approved. Your invoice is paid and a receipt was emailed." : "Payment approved. Your invoice is paid."));
         } catch (error) { result.innerHTML = notice(error.message, true); }
         finally { invoiceCheckoutToken = ""; invoiceCheckoutId = ""; if (cardButton) { cardButton.disabled = false; cardButton.textContent = "Pay securely"; } }
         return;
@@ -6897,7 +6897,7 @@
       return `
         <div class="payment-options">
           <div class="payment-card">
-            <h3>Pay securely with ACH</h3>
+            <h3>Pay securely with card</h3>
             <p>Pay this invoice securely through Helcim. Green Grin does not store your card number.</p>
             <button class="button" type="button" data-card-pay="${cleanText(invoice.id)}">Pay ${cleanText(money(invoice.amount))} securely</button>
             <div id="card-checkout-${cleanText(invoice.id)}" aria-live="polite"></div>

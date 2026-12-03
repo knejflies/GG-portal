@@ -8,8 +8,8 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const ADMIN_PIN = process.env.GREEN_GRIN_ADMIN_PIN;
 const HELCIM_API_TOKEN = process.env.HELCIM_API_TOKEN || process.env.Green_Grin_Portal_Payments || "";
 const HELCIM_API_URL = "https://api.helcim.com/v2";
-// ACH is the default lower-cost method. Set GREEN_GRIN_HELCIM_PAYMENT_METHOD=cc-ach to offer both.
-const HELCIM_PAYMENT_METHOD = ["ach", "cc", "cc-ach"].includes(String(process.env.GREEN_GRIN_HELCIM_PAYMENT_METHOD || "").toLowerCase()) ? String(process.env.GREEN_GRIN_HELCIM_PAYMENT_METHOD).toLowerCase() : "ach";
+// Card is the default customer checkout method. Use cc-ach only when both card and ACH are intentionally enabled.
+const HELCIM_PAYMENT_METHOD = ["cc", "cc-ach"].includes(String(process.env.GREEN_GRIN_HELCIM_PAYMENT_METHOD || "").toLowerCase()) ? String(process.env.GREEN_GRIN_HELCIM_PAYMENT_METHOD).toLowerCase() : "cc";
 const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
 const RECEIPT_FROM = process.env.GREEN_GRIN_INVOICE_FROM || "Green Grin Lawns <ken@greengrinlawns.com>";
 const PORTAL_URL = process.env.GREEN_GRIN_PORTAL_URL || "https://portal.greengrinlawns.com/portal/";
