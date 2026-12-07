@@ -1,6 +1,7 @@
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const { requireAdmin } = require("./portal-auth");
+const crypto = require("node:crypto");
 
 const headers = {
   "Content-Type": "application/json",
@@ -42,6 +43,7 @@ exports.handler = async (event) => {
     const noteBody = clean(body.body, 5000);
     if (!customerId || !noteBody) return json(400, { error: "Customer and note text are required." });
     const note = {
+      id: crypto.randomUUID(),
       customer_user_id: customerId,
       note_date: validDate(body.note_date),
       note_type: clean(body.note_type || "Internal note", 40),
