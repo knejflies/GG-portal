@@ -4293,10 +4293,10 @@
     .blowout-collapsed > p, .blowout-collapsed > .admin-actions, .blowout-collapsed > label, .blowout-collapsed > div:not(.marketing-lead-head) { display: none; }
     .blowout-collapsed { cursor: pointer; }
     .blowout-collapsed .marketing-lead-head { margin-bottom: 0; }
-  </style>
     .quick-access-form { display:grid; gap:10px; margin-top:12px; }
     .quick-access-form textarea { width:100%; }
     .quick-access-form .row-actions { margin-top:4px; }
+  </style>
 </head>
 <body>
   <script>
@@ -7370,7 +7370,11 @@
 
     $("#owner-login-form").addEventListener("submit", async (event) => {
       event.preventDefault();
-      const pin = $("#owner-login-pin").value;
+      const pin = $("#owner-login-pin").value.trim();
+      if (!pin) {
+        $("#owner-login-result").innerHTML = notice("Enter your Admin PIN to continue.", true);
+        return;
+      }
       $("#owner-login-result").innerHTML = notice("Opening owner dashboard...");
       try {
         await setOwnerSignedIn(pin);
