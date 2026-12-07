@@ -1,6 +1,7 @@
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const ADMIN_PIN = process.env.GREEN_GRIN_ADMIN_PIN;
+const crypto = require("node:crypto");
 const { requireAccounting } = require("./accounting-auth");
 const { requireAdmin: requireOwner } = require("./portal-auth");
 
@@ -369,7 +370,7 @@ exports.handler = async (event) => {
         const updated = await supabase("green_grin_customers?id=eq." + encodeURIComponent(customer.id), { method: "PATCH", body: JSON.stringify(customerPayload) });
         customer = updated?.[0] || customer;
       } else {
-        const inserted = await supabase("green_grin_customers", { method: "POST", body: JSON.stringify(customerPayload) });
+        const inserted = await supabase("green_grin_customers", { method: "POST", body: JSON.stringify({ id: crypto.randomUUID(), ...customerPayload }) });
         customer = inserted?.[0] || null;
         created = true;
       }
