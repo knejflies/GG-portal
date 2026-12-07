@@ -139,6 +139,18 @@ async function supabase(path, options = {}) {
   return data;
 }
 
+async function createCustomerAuthUser({ email, fullName, phone }) {
+  const authEmail = email || `caller-${crypto.randomUUID()}@customers.greengrinlawns.com`;
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: authEmail, password: crypto.randomBytes(24).toString("base64url"), email_confirm: true, user_metadata: { name: fullName, phone: phone || "", source: "admin-call-log" } })
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.id) throw new Error(data?.msg || data?.message || "The customer account could not be created.");
+  return data;
+}
+
 async function archiveForCustomer({ customerUserId, phone, email }) {
   const archive = {
     archived_at: new Date().toISOString(),
@@ -370,7 +382,8 @@ exports.handler = async (event) => {
         const updated = await supabase("green_grin_customers?id=eq." + encodeURIComponent(customer.id), { method: "PATCH", body: JSON.stringify(customerPayload) });
         customer = updated?.[0] || customer;
       } else {
-        const inserted = await supabase("green_grin_customers", { method: "POST", body: JSON.stringify({ id: crypto.randomUUID(), ...customerPayload }) });
+        const authUser = await createCustomerAuthUser({ email: normalizedEmail, fullName, phone: normalizedPhone });
+        const inserted = await supabase("green_grin_customers", { method: "POST", body: JSON.stringify({ id: authUser.id, ...customerPayload }) });
         customer = inserted?.[0] || null;
         created = true;
       }
