@@ -172,14 +172,16 @@ function invoicePdfAttachment(invoice, receipt = false) {
   text(42, 674, 12, `Customer: ${invoice.customer_name || "Customer"}`);
   if (invoice.email) text(42, 655, 10, `Email: ${invoice.email}`, "0.32 0.40 0.35");
   if (invoice.service_address) text(42, 638, 10, `Service address: ${invoice.service_address}`, "0.32 0.40 0.35");
-  text(42, 605, 10, "DESCRIPTION", "0.32 0.40 0.35"); text(365, 605, 10, "QTY", "0.32 0.40 0.35"); text(425, 605, 10, "RATE", "0.32 0.40 0.35"); text(505, 605, 10, "AMOUNT", "0.32 0.40 0.35");
+  text(42, 620, 10, `Service: ${invoice.service_line || "Lawn and landscape service"}`, "0.32 0.40 0.35");
   commands.push("0.85 0.94 0.84 rg 36 590 540 24 re f");
   text(42, 598, 10, "DESCRIPTION", "0.03 0.21 0.11"); text(365, 598, 10, "QTY", "0.03 0.21 0.11"); text(425, 598, 10, "RATE", "0.03 0.21 0.11"); text(505, 598, 10, "AMOUNT", "0.03 0.21 0.11");
   let y = 568;
   for (const item of normalizeLineItems(invoice.line_items)) { const description = String(item.description || "Service"); const pieces = []; for (let i = 0; i < description.length; i += 42) pieces.push(description.slice(i, i + 42)); text(42, y, 10, pieces[0] || "Service"); if (pieces.length > 1) text(42, y - 13, 9, pieces.slice(1).join(" "), "0.32 0.40 0.35"); text(365, y, 10, `${item.quantity} ${item.unit}`); text(425, y, 10, money(item.rate)); text(505, y, 10, money(item.amount)); y -= 28 + Math.max(0, pieces.length - 1) * 12; commands.push(`0.82 0.88 0.82 RG 36 ${y + 12} m 576 ${y + 12} l S`); }
-  y = Math.max(y - 8, 140); rect(350, y - 28, 226, 42, "0.85 0.94 0.84"); text(365, y - 4, 11, "TOTAL", "0.03 0.21 0.11"); text(500, y - 4, 16, money(invoice.amount), "0.03 0.21 0.11");
+  y = Math.max(y - 8, 190); rect(350, y - 28, 226, 42, "0.85 0.94 0.84"); text(365, y - 4, 11, "TOTAL", "0.03 0.21 0.11"); text(500, y - 4, 16, money(invoice.amount), "0.03 0.21 0.11");
   if (invoice.notes) { const notes = String(invoice.notes); text(42, y - 58, 10, "Notes", "0.32 0.40 0.35"); text(42, y - 76, 9, notes.slice(0, 100), "0.32 0.40 0.35"); }
-  text(42, 48, 9, "Green Grin Lawn & Landscape | 208-614-2515 | ken@greengrinlawns.com", "0.32 0.40 0.35");
+  const paymentY = Math.max(92, y - (invoice.notes ? 130 : 82));
+  rect(42, paymentY, 534, 48, "0.95 0.98 0.94"); text(56, paymentY + 30, 10, receipt ? "Payment received - thank you for choosing Green Grin." : "Payment options", "0.03 0.21 0.11"); text(56, paymentY + 12, 9, receipt ? "This receipt confirms your payment was recorded." : "Use the secure payment button in the email or contact us for payment help.", "0.32 0.40 0.35");
+  text(42, 48, 9, "Green Grin Lawn & Landscape  |  208-614-2515  |  ken@greengrinlawns.com", "0.32 0.40 0.35");
   const content = commands.join("\n");
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${Buffer.byteLength(content, "ascii")} >>\nstream\n${content}\nendstream`];
   let pdf = "%PDF-1.4\n"; const offsets = [0]; objects.forEach((object, index) => { offsets[index + 1] = Buffer.byteLength(pdf, "ascii"); pdf += `${index + 1} 0 obj\n${object}\nendobj\n`; }); const xref = Buffer.byteLength(pdf, "ascii"); const xrefRows = offsets.slice(1).map((offset) => String(offset).padStart(10, "0") + " 00000 n ").join("\n"); pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${xrefRows}\ntrailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
