@@ -161,29 +161,35 @@ async function addGuestPaymentLink(invoice) {
 function invoicePdfAttachment(invoice, receipt = false) {
   const cleanPdf = (value) => String(value ?? "").replace(/[^\x20-\x7E]/g, "?").replace(/[\\()]/g, "\\$&");
   const commands = [];
-  const text = (x, y, size, value, color = "0.06 0.15 0.10") => commands.push(`${color} rg BT /F1 ${size} Tf ${x} ${y} Td (${cleanPdf(value)}) Tj ET`);
+  const text = (x, y, size, value, color = "0.06 0.15 0.10", font = "F1") => commands.push(`${color} rg BT /${font} ${size} Tf ${x} ${y} Td (${cleanPdf(value)}) Tj ET`);
+  const bold = (x, y, size, value, color = "0.06 0.15 0.10") => text(x, y, size, value, color, "F2");
   const rect = (x, y, width, height, color) => commands.push(`${color} rg ${x} ${y} ${width} ${height} re f`);
   const money = (value) => `$${Number(value || 0).toFixed(2)}`;
-  rect(36, 700, 540, 56, "0.03 0.21 0.11");
-  text(52, 731, 20, "GREEN GRIN LAWNS", "1 1 1");
-  text(52, 712, 11, receipt ? "PAYMENT RECEIPT" : "INVOICE", "0.67 0.94 0.27");
-  text(400, 731, 10, invoice.invoice_number || "Green Grin", "1 1 1");
-  text(400, 712, 10, invoice.due_date ? `Due ${invoice.due_date}` : "Due upon receipt", "1 1 1");
-  text(42, 674, 12, `Customer: ${invoice.customer_name || "Customer"}`);
-  if (invoice.email) text(42, 655, 10, `Email: ${invoice.email}`, "0.32 0.40 0.35");
-  if (invoice.service_address) text(42, 638, 10, `Service address: ${invoice.service_address}`, "0.32 0.40 0.35");
-  text(42, 620, 10, `Service: ${invoice.service_line || "Lawn and landscape service"}`, "0.32 0.40 0.35");
-  commands.push("0.85 0.94 0.84 rg 36 590 540 24 re f");
-  text(42, 598, 10, "DESCRIPTION", "0.03 0.21 0.11"); text(365, 598, 10, "QTY", "0.03 0.21 0.11"); text(425, 598, 10, "RATE", "0.03 0.21 0.11"); text(505, 598, 10, "AMOUNT", "0.03 0.21 0.11");
-  let y = 568;
-  for (const item of normalizeLineItems(invoice.line_items)) { const description = String(item.description || "Service"); const pieces = []; for (let i = 0; i < description.length; i += 42) pieces.push(description.slice(i, i + 42)); text(42, y, 10, pieces[0] || "Service"); if (pieces.length > 1) text(42, y - 13, 9, pieces.slice(1).join(" "), "0.32 0.40 0.35"); text(365, y, 10, `${item.quantity} ${item.unit}`); text(425, y, 10, money(item.rate)); text(505, y, 10, money(item.amount)); y -= 28 + Math.max(0, pieces.length - 1) * 12; commands.push(`0.82 0.88 0.82 RG 36 ${y + 12} m 576 ${y + 12} l S`); }
-  y = Math.max(y - 8, 190); rect(350, y - 28, 226, 42, "0.85 0.94 0.84"); text(365, y - 4, 11, "TOTAL", "0.03 0.21 0.11"); text(500, y - 4, 16, money(invoice.amount), "0.03 0.21 0.11");
-  if (invoice.notes) { const notes = String(invoice.notes); text(42, y - 58, 10, "Notes", "0.32 0.40 0.35"); text(42, y - 76, 9, notes.slice(0, 100), "0.32 0.40 0.35"); }
-  const paymentY = Math.max(92, y - (invoice.notes ? 130 : 82));
-  rect(42, paymentY, 534, 48, "0.95 0.98 0.94"); text(56, paymentY + 30, 10, receipt ? "Payment received - thank you for choosing Green Grin." : "Payment options", "0.03 0.21 0.11"); text(56, paymentY + 12, 9, receipt ? "This receipt confirms your payment was recorded." : "Pay securely from the email, or make checks payable to Green Grin Lawns.", "0.32 0.40 0.35");
-  text(42, 48, 9, "Green Grin Lawn & Landscape  |  208-614-2515  |  ken@greengrinlawns.com", "0.32 0.40 0.35");
+  rect(0, 0, 612, 792, "0.93 0.96 0.92");
+  rect(36, 28, 540, 736, "1 1 1");
+  rect(36, 688, 540, 76, "0.03 0.21 0.11");
+  bold(56, 727, 20, "GREEN GRIN LAWNS", "1 1 1");
+  text(56, 705, 11, receipt ? "PAYMENT RECEIPT" : "INVOICE", "0.67 0.94 0.27", "F2");
+  text(420, 727, 10, invoice.invoice_number || "Green Grin", "1 1 1");
+  text(420, 707, 10, invoice.due_date ? `Due ${invoice.due_date}` : "Due upon receipt", "0.86 0.93 0.87");
+  rect(56, 592, 500, 72, "0.95 0.98 0.94");
+  bold(72, 638, 14, invoice.customer_name || "Customer", "0.03 0.21 0.11");
+  text(72, 619, 9, invoice.email || "", "0.32 0.40 0.35");
+  text(72, 603, 9, invoice.service_address || "", "0.32 0.40 0.35");
+  text(350, 638, 9, "SERVICE", "0.32 0.40 0.35", "F2");
+  text(350, 619, 9, invoice.service_line || "Lawn and landscape service", "0.06 0.15 0.10");
+  text(350, 603, 9, receipt ? "Status: Paid" : `Due: ${invoice.due_date || "Upon receipt"}`, "0.32 0.40 0.35");
+  rect(56, 556, 500, 24, "0.85 0.94 0.84");
+  bold(72, 564, 9, "DESCRIPTION", "0.03 0.21 0.11"); bold(350, 564, 9, "QTY", "0.03 0.21 0.11"); bold(415, 564, 9, "RATE", "0.03 0.21 0.11"); bold(490, 564, 9, "AMOUNT", "0.03 0.21 0.11");
+  let y = 540;
+  for (const item of normalizeLineItems(invoice.line_items)) { const description = String(item.description || "Service"); const pieces = []; for (let i = 0; i < description.length; i += 40) pieces.push(description.slice(i, i + 40)); text(72, y, 9, pieces[0] || "Service"); if (pieces.length > 1) text(72, y - 12, 8, pieces.slice(1).join(" "), "0.32 0.40 0.35"); text(350, y, 9, `${item.quantity} ${item.unit}`); text(415, y, 9, money(item.rate)); text(490, y, 9, money(item.amount)); y -= 25 + Math.max(0, pieces.length - 1) * 11; commands.push(`0.82 0.88 0.82 RG 56 ${y + 10} m 556 ${y + 10} l S`); }
+  y = Math.max(y - 8, 270); rect(340, y - 28, 216, 42, "0.85 0.94 0.84"); bold(356, y - 4, 10, "TOTAL", "0.03 0.21 0.11"); bold(480, y - 4, 15, money(invoice.amount), "0.03 0.21 0.11");
+  if (invoice.notes) { text(56, y - 56, 9, "Notes", "0.32 0.40 0.35", "F2"); text(56, y - 72, 8, String(invoice.notes).slice(0, 120), "0.32 0.40 0.35"); }
+  const paymentY = Math.max(100, y - (invoice.notes ? 118 : 78));
+  rect(56, paymentY, 500, 60, "0.95 0.98 0.94"); bold(72, paymentY + 40, 10, receipt ? "Payment received - thank you for choosing Green Grin." : "Payment options", "0.03 0.21 0.11"); text(72, paymentY + 24, 8, receipt ? "This receipt confirms your payment was recorded." : "Pay securely by card from the email or review invoice online.", "0.32 0.40 0.35"); text(72, paymentY + 10, 8, receipt ? "" : `Venmo: @${VENMO_HANDLE}  |  Checks payable to Green Grin Lawns.`, "0.32 0.40 0.35");
+  text(56, 48, 9, "Green Grin Lawn & Landscape  |  208-614-2515  |  ken@greengrinlawns.com", "0.32 0.40 0.35");
   const content = commands.join("\n");
-  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${Buffer.byteLength(content, "ascii")} >>\nstream\n${content}\nendstream`];
+  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 6 0 R >> >> /Contents 5 0 R >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${Buffer.byteLength(content, "ascii")} >>\nstream\n${content}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"];
   let pdf = "%PDF-1.4\n"; const offsets = [0]; objects.forEach((object, index) => { offsets[index + 1] = Buffer.byteLength(pdf, "ascii"); pdf += `${index + 1} 0 obj\n${object}\nendobj\n`; }); const xref = Buffer.byteLength(pdf, "ascii"); const xrefRows = offsets.slice(1).map((offset) => String(offset).padStart(10, "0") + " 00000 n ").join("\n"); pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${xrefRows}\ntrailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
   return { filename: `${receipt ? "receipt" : "invoice"}-${invoice.id || "green-grin"}.pdf`, content: Buffer.from(pdf, "ascii").toString("base64") };
 }
