@@ -27,6 +27,13 @@ test("website intake saves only a deduplicated request, and only the owner can v
       city: "Boise", service: "Weekly mowing", status: "Scheduled", scheduled_date: "2026-01-01", ...changes })
   });
   assert.equal((await handler({ httpMethod: "GET", headers: {} })).statusCode, 401);
+  const appOrigin = process.env.GRIN_APP_ORIGIN || "https://green-grin-assistant.netlify.app";
+  const preflight = await handler({ httpMethod: "OPTIONS", headers: { origin: appOrigin } });
+  assert.equal(preflight.statusCode, 204);
+  assert.equal(preflight.headers["Access-Control-Allow-Origin"], appOrigin);
+  assert.equal((await handler({ httpMethod: "GET", headers: { origin: appOrigin } })).statusCode, 401);
+  const denied = await handler({ httpMethod: "OPTIONS", headers: { origin: "https://unrelated.example" } });
+  assert.equal(denied.headers["Access-Control-Allow-Origin"], undefined);
   assert.equal((await intake(make({}, { ...headers, origin: "https://other.example" }))).status, 403);
   assert.equal((await intake(make({ phone: "invalid" }))).status, 400);
   for (let repeat = 0; repeat < 2; repeat++) {
@@ -59,6 +66,8 @@ test("draft creation uses signed quote totals and blocks sending, deletes, and e
   assert.equal((await handler({ httpMethod: "POST", headers: {}, body: "{}" })).statusCode, 401);
   assert.equal((await handler(owner("DELETE", { id }))).statusCode, 405);
   assert.equal((await handler(owner("POST", { action: "send", id }))).statusCode, 405);
+  assert.equal((await handler(owner("POST", { action: "draft-invoice", id, expectedTotal: 10000 }))).statusCode, 409);
+  assert.equal(written, undefined);
   const created = await handler(owner("POST", { action: "draft-invoice", id, status: "Sent", notify_customer: true }));
   assert.equal(created.statusCode, 200);
   assert.equal(written.status, "Draft");

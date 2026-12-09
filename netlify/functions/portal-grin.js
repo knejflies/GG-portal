@@ -4,6 +4,7 @@ const { createAutomation } = require("../lib/grin-automation");
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 const isId = value => /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(String(value || ""));
 const origins = new Set(["https://greengrinlawns.com", "https://www.greengrinlawns.com"]);
+const assistantOrigin = process.env.GRIN_APP_ORIGIN || "https://green-grin-assistant.netlify.app";
 const source = "Grin website";
 const limit = 100;
 const clean = (value, size) => typeof value === "string" ? value.trim().slice(0, size) : "";
@@ -97,7 +98,7 @@ async function loadQueue() {
       return scheduled >= date && scheduled < nextDate;
     }), limit };
 }
-async function createInvoiceDraft(id) {
+async function createInvoiceDraft(id, expectedTotal) {
   const [estimate] = await database("green_grin_estimates?select=" + estimateSelect +
     ",customer_user_id,customer_code,phone,email,subtotal,discount,tax_amount,tax_rate,invoice_due_date,service_address,project_scope&id=eq." + id + "&limit=1");
   if (!estimate) throw error(404, "Quote not found.");
@@ -109,6 +110,9 @@ async function createInvoiceDraft(id) {
   const tax = cents(estimate.tax_amount ?? 0);
   const taxRate = Number(estimate.tax_rate || 0);
   const total = cents(estimate.total);
+  if (expectedTotal !== undefined && (!Number.isSafeInteger(expectedTotal) || expectedTotal !== total)) {
+    throw error(409, "The quote amount changed. Ask Grin to show the eligible draft again.");
+  }
   if (![subtotal, discount, tax, total].every(Number.isSafeInteger) || discount < 0 || tax < 0 ||
       !Number.isFinite(taxRate) || taxRate < 0 || subtotal - discount + tax !== total || subtotal - discount < 0) {
     throw error(409, "The signed quote amounts need to be reconciled before drafting an invoice.");
@@ -159,31 +163,43 @@ exports.websiteIntake = async event => {
 };
 
 exports.handler = async event => {
+  const origin = header(event, "origin");
+  const cors = origin === assistantOrigin ? {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Max-Age": "600",
+    Vary: "Origin"
+  } : { Vary: "Origin" };
+  if (event.httpMethod === "OPTIONS" && origin === assistantOrigin) {
+    return { statusCode: 204, headers: cors, body: "" };
+  }
+  const send = (status, data) => response(status, data, cors);
   try {
     if (!isAdminRequest(event)) throw error(401, "Owner sign-in is required.");
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) throw error(503, "Portal records are temporarily unavailable.");
     if (event.httpMethod === "GET") {
       const section = new URLSearchParams(event.rawQuery || "").get("section");
-      return response(200, section === "automation" ? await automation.readStatus() : await loadQueue());
+      return send(200, section === "automation" ? await automation.readStatus() : await loadQueue());
     }
     if (event.httpMethod === "POST") {
       const body = readBody(event);
-      if (body.action === "queue-inquiry") return response(202, await automation.addInquiry(body));
-      if (body.action === "cancel-inquiry") return response(200, await automation.cancel(body.id));
+      if (body.action === "queue-inquiry") return send(202, await automation.addInquiry(body));
+      if (body.action === "cancel-inquiry") return send(200, await automation.cancel(body.id));
       if (body.action === "set-auto-draft" && typeof body.enabled === "boolean") {
-        return response(200, await automation.changeAutoDraft(body.enabled));
+        return send(200, await automation.changeAutoDraft(body.enabled));
       }
       if (!isId(body.id)) throw error(400, "Select a valid record.");
-      if (body.action === "draft-invoice") return response(200, await createInvoiceDraft(body.id));
+      if (body.action === "draft-invoice") return send(200, await createInvoiceDraft(body.id, body.expectedTotal));
       if (body.action === "contacted") {
         const rows = await database(leadQuery + "&id=eq." + body.id + "&status=eq.New", { method: "PATCH", body: { status: "Contacted" } });
         if (!rows[0]?.id) throw error(409, "This lead no longer needs first contact.");
-        return response(200, { contacted: true });
+        return send(200, { contacted: true });
       }
     }
-    return response(405, { error: "Method not allowed." });
+    return send(405, { error: "Method not allowed." });
   } catch (failure) {
-    return response(failure.status || 500, { error: failure.status ? failure.message : "Grin could not complete the request." });
+    return send(failure.status || 500, { error: failure.status ? failure.message : "Grin could not complete the request." });
   }
 };
 

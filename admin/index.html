@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Customer Portal | Green Grin Lawns</title>
+  <script>
+    if (new URLSearchParams(location.search).get("view") === "grin") {
+      location.replace("https://green-grin-assistant.netlify.app/");
+    }
+  </script>
   <meta name="theme-color" content="#123324" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Green Grin Portal" />
@@ -4457,7 +4462,6 @@
     <div class="portal-layout">
     <div class="tabs" role="tablist">
       <button class="tab owner-only active" data-tab="admin-home" type="button">Home</button>
-      <button class="tab owner-only" data-tab="grin" type="button">Grin Assistant</button>
       <button class="tab owner-only" data-tab="field-mode" type="button">Field Mode</button>
       <button class="tab active customer-only" data-tab="dashboard" type="button">Dashboard</button>
       <button class="tab customer-only" data-tab="plans" type="button">Plans</button>
@@ -4500,47 +4504,6 @@
           <button id="test-push" class="button small ghost" type="button">Send Test Ding</button>
         </div>
       </div>
-
-    <section id="grin" class="panel owner-only">
-      <div class="card">
-        <div class="quick-actions">
-          <h2>Grin Assistant</h2>
-          <button class="button small ghost" id="grin-refresh" type="button">Refresh</button>
-        </div>
-        <p class="muted">Grin checks portal work and processes approved company inquiries in the background.</p>
-        <div id="grin-status" class="muted" role="status"></div>
-        <div id="grin-update" hidden>
-          <span id="grin-update-message" role="status">A Grin update is available.</span>
-          <button class="button small ghost" id="grin-update-now" type="button">Update Grin</button>
-        </div>
-      </div>
-      <div class="grid">
-        <section class="card">
-          <h3>Background work</h3>
-          <p id="grin-worker-status" class="muted" role="status">Checking the worker…</p>
-          <label><input id="grin-auto-draft" type="checkbox" disabled /> Automatically draft invoices for newly signed eligible quotes</label>
-          <p class="muted">Drafts use the signed quote total and stay in Invoices &amp; Payments for review.</p>
-        </section>
-        <section class="card">
-          <h3>Company inquiry</h3>
-          <form id="grin-inquiry-form">
-            <label for="grin-inquiry-to">Company email</label>
-            <input id="grin-inquiry-to" name="to" type="email" required maxlength="254" />
-            <label for="grin-inquiry-details">What are you asking about?</label>
-            <input id="grin-inquiry-details" maxlength="400" placeholder="Three yards of washed gravel delivered to Caldwell" />
-            <button class="button small ghost" id="grin-write-inquiry" type="button">Write a quote request</button>
-            <label for="grin-inquiry-subject">Subject</label>
-            <input id="grin-inquiry-subject" name="subject" required maxlength="180" />
-            <label for="grin-inquiry-body">Message</label>
-            <textarea id="grin-inquiry-body" name="message" rows="4" required maxlength="5000"></textarea>
-            <button class="button" type="submit" disabled>Approve and queue email</button>
-          </form>
-          <div id="grin-inquiry-result" class="muted" role="status"></div>
-          <div id="grin-inquiry-jobs"></div>
-        </section>
-      </div>
-      <div id="grin-queue" class="grid"></div>
-    </section>
 
     <section id="dashboard" class="panel active">
       <div class="three">
@@ -4770,8 +4733,7 @@
           <p id="admin-home-date" class="muted"></p>
         </div>
         <div class="row-actions">
-          <button class="button" data-home-go="grin" type="button">Open Grin Assistant</button>
-          <button class="button secondary field-launch" data-home-go="field-mode" type="button">Open Field Mode</button>
+          <button class="button field-launch" data-home-go="field-mode" type="button">Open Field Mode</button>
         </div>
       </div>
 
@@ -6585,8 +6547,7 @@
       const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
       const portalCardTitle = document.querySelector(".portal-card strong");
       const portalCardCopy = document.querySelector(".portal-card span");
-      const grinInstall = mode === "admin" && new URLSearchParams(window.location.search).get("view") === "grin";
-      if (manifestLink) manifestLink.setAttribute("href", grinInstall ? "/manifest-grin.webmanifest" : manifestByMode[mode] || manifestByMode.customer);
+      if (manifestLink) manifestLink.setAttribute("href", manifestByMode[mode] || manifestByMode.customer);
       if (appleTitle) appleTitle.setAttribute("content", appTitleByMode[mode] || appTitleByMode.customer);
       if (portalCardTitle) portalCardTitle.textContent = "Service Dashboard";
       if (portalCardCopy) portalCardCopy.textContent = "Schedule, billing, messages, and property notes.";
@@ -6924,8 +6885,7 @@
       setSignedIn({ id: "owner", email: "Owner" });
       adminJobRows = jobsData.jobs || [];
       adminDailyRouteRows = jobsData.daily_routes || [];
-      const initialView = new URLSearchParams(window.location.search).get("view");
-      openTab(initialView === "grin" ? "grin" : "admin-home");
+      openTab("admin-home");
       renderOwnerHome();
       await loadEmployees();
       renderAdminJobList();
@@ -6974,13 +6934,6 @@
       $("#portal-app").classList.remove("active");
       $("#account-pill").classList.remove("active");
       $("#sign-out").hidden = true;
-      $("#grin-inquiry-form")?.reset();
-      $("#grin-inquiry-jobs")?.replaceChildren();
-      $("#grin-inquiry-result")?.replaceChildren();
-      $("#grin-queue")?.replaceChildren();
-      grinInquiry = null;
-      grinEmailReady = false;
-      $("#grin-inquiry-form button[type='submit']").disabled = true;
       accountData = null;
       updatePushStatus();
     }
@@ -7134,239 +7087,7 @@
       moreButton?.setAttribute("aria-expanded", "false");
       if (tabId === "admin-home" || tabId === "field-mode") renderOwnerHome();
       if (tabId === "sprinkler-blowouts") loadBlowoutLeads();
-      if (tabId === "grin") {
-        loadGrinQueue();
-        loadGrinAutomation();
-        checkGrinUpdate();
-      }
     }
-
-    let grinLoading = false;
-    let grinAction = false;
-    let grinInquiry;
-    let grinEmailReady = false;
-    let grinAutomationBusy = false;
-    let grinPageVersion = "";
-    let grinVersionCheckedAt = 0;
-    let grinVersionChecking = false;
-
-    async function checkGrinUpdate() {
-      if (activeAccount?.id !== "owner" || !$("#grin").classList.contains("active") ||
-          document.hidden || grinVersionChecking || Date.now() - grinVersionCheckedAt < 5 * 60000) return;
-      grinVersionChecking = true;
-      try {
-        const response = await fetch("/admin/?view=grin", {
-          method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(5000)
-        });
-        if (!response.ok) return;
-        const version = response.headers.get("ETag");
-        if (!version) return;
-        if (grinPageVersion && version !== grinPageVersion) $("#grin-update").hidden = false;
-        grinPageVersion ||= version;
-        grinVersionCheckedAt = Date.now();
-      } catch {
-        // Retry once the portal is reachable.
-      } finally {
-        grinVersionChecking = false;
-      }
-    }
-
-    $("#grin-update-now")?.addEventListener("click", () => {
-      const form = $("#grin-inquiry-form");
-      const hasDraft = [...form.querySelectorAll("input, textarea")].some(field => field.value.trim());
-      if (hasDraft || grinAutomationBusy || grinAction) {
-        $("#grin-update-message").textContent = "Finish or clear the inquiry before updating Grin.";
-        return;
-      }
-      window.location.assign("/admin/?view=grin");
-    });
-    document.addEventListener("visibilitychange", () => checkGrinUpdate());
-
-    async function loadGrinAutomation() {
-      if (activeAccount?.id !== "owner" || !$("#grin")?.classList.contains("active")) return;
-      const status = $("#grin-worker-status");
-      const preference = $("#grin-auto-draft");
-      const send = $("#grin-inquiry-form").querySelector("button[type='submit']");
-      try {
-        const data = await requestJson("portal-grin?section=automation", { headers: adminHeaders() });
-        if (activeAccount?.id !== "owner" || !$("#grin").classList.contains("active")) return;
-        const reports = data.briefing;
-        const latest = data.lastRun ? new Date(data.lastRun) : null;
-        const stale = latest && Date.now() - latest.getTime() > 35 * 60000;
-        status.textContent = (latest ? "Last checked " + latest.toLocaleString() + (stale ? " · background check is overdue" : "") :
-          "Waiting for the first background check.") + (reports ? " · " + reports.leads + " new requests, " + reports.quotes +
-          " quotes to follow up, and " + reports.overdue + " overdue invoices." : "") + (data.issue ? " " + data.issue : "");
-        preference.checked = data.autoDraft;
-        preference.disabled = false;
-        grinEmailReady = data.emailReady;
-        send.disabled = !grinEmailReady || grinAutomationBusy;
-        if (!data.emailReady) $("#grin-inquiry-result").textContent = "The portal’s email delivery is unavailable.";
-        const statuses = { queued: "Queued", processing: "Sending", accepted: "Accepted by email provider", review: "Needs review", cancelled: "Cancelled" };
-        $("#grin-inquiry-jobs").innerHTML = data.jobs.map(row => grinRow(row.subject, [
-          row.to, statuses[row.status] || row.status, row.issue
-        ], row.status === "queued" ? '<button class="button small ghost" type="button" data-grin-cancel="' +
-          cleanText(row.id) + '">Cancel</button>' : "")).join("");
-      } catch (error) {
-        status.textContent = error.message || "The background worker status could not be loaded.";
-      }
-    }
-
-    $("#grin-auto-draft")?.addEventListener("change", async event => {
-      const field = event.target;
-      const enabled = field.checked;
-      field.disabled = true;
-      try {
-        await requestJson("portal-grin", { method: "POST", headers: adminHeaders(),
-          body: JSON.stringify({ action: "set-auto-draft", enabled }) });
-      } catch (error) {
-        field.checked = !enabled;
-        $("#grin-worker-status").textContent = error.message;
-      } finally {
-        field.disabled = false;
-      }
-    });
-
-    $("#grin-write-inquiry")?.addEventListener("click", () => {
-      const detail = $("#grin-inquiry-details").value.trim();
-      const body = $("#grin-inquiry-body");
-      if (!detail) {
-        $("#grin-inquiry-details").focus();
-        return;
-      }
-      if (body.value.trim()) {
-        $("#grin-inquiry-result").textContent = "Clear the current message to generate a new draft.";
-        return;
-      }
-      const subject = $("#grin-inquiry-subject");
-      if (!subject.value.trim()) subject.value = "Quote request from Green Grin Lawn & Landscape";
-      body.value = "Hello,\n\nCould you send us current pricing and availability for the following?\n\n" + detail +
-        "\n\nPlease include the expected lead time and any delivery fees.\n\nThanks,\nGreen Grin Lawn & Landscape";
-      $("#grin-inquiry-result").textContent = "Draft ready. Review the recipient and message before approving.";
-      body.focus();
-    });
-
-    $("#grin-inquiry-form")?.addEventListener("submit", async event => {
-      event.preventDefault();
-      if (grinAutomationBusy) return;
-      grinAutomationBusy = true;
-      const form = event.currentTarget;
-      const button = form.querySelector("button[type='submit']");
-      button.disabled = true;
-      const result = $("#grin-inquiry-result");
-      const values = Object.fromEntries(new FormData(form));
-      try {
-        const fingerprint = JSON.stringify(values);
-        if (grinInquiry?.fingerprint !== fingerprint) grinInquiry = { fingerprint, id: crypto.randomUUID() };
-        await requestJson("portal-grin", { method: "POST", headers: adminHeaders(),
-          body: JSON.stringify({ action: "queue-inquiry", requestId: grinInquiry.id, ...values }) });
-        grinInquiry = null;
-        form.reset();
-        result.textContent = "Inquiry queued. Grin can send it after you close this page.";
-        await loadGrinAutomation();
-      } catch (error) {
-        result.textContent = error.message;
-      } finally {
-        grinAutomationBusy = false;
-        button.disabled = !grinEmailReady;
-      }
-    });
-
-    $("#grin-inquiry-jobs")?.addEventListener("click", async event => {
-      const button = event.target.closest("[data-grin-cancel]");
-      if (!button) return;
-      button.disabled = true;
-      try {
-        await requestJson("portal-grin", { method: "POST", headers: adminHeaders(),
-          body: JSON.stringify({ action: "cancel-inquiry", id: button.dataset.grinCancel }) });
-        await loadGrinAutomation();
-      } catch (error) {
-        $("#grin-inquiry-result").textContent = error.message;
-        button.disabled = false;
-      }
-    });
-    function grinRows(rows, render, emptyText, limit) {
-      return rows.length ? rows.map(render).join("") + (rows.length === limit ? "<p class=\"muted\">Showing the first " + limit + " records.</p>" : "")
-        : "<p class=\"muted\">" + cleanText(emptyText) + "</p>";
-    }
-
-    function grinCard(title, content) {
-      return '<section class="card"><h3>' + cleanText(title) + '</h3>' + content + '</section>';
-    }
-
-    function grinRow(title, details, action = "") {
-      return '<div class="list-item"><strong>' + cleanText(title) + '</strong><p class="muted">' +
-        details.filter(Boolean).map(cleanText).join(" · ") + '</p>' + action + '</div>';
-    }
-
-    async function loadGrinQueue(silent = false) {
-      const panel = $("#grin");
-      if (activeAccount?.id !== "owner" || !panel?.classList.contains("active") || grinLoading || (silent && grinAction)) return;
-      const status = $("#grin-status");
-      const target = $("#grin-queue");
-      grinLoading = true;
-      if (!silent) status.textContent = "Loading portal records…";
-      try {
-        const data = await requestJson("portal-grin", { headers: adminHeaders() });
-        if (activeAccount?.id !== "owner" || !panel.classList.contains("active")) return;
-        const quoteTitle = row => row.estimate_number + " · " + row.project_title;
-        target.innerHTML = [
-          grinCard("Website requests", grinRows(data.leads, row => grinRow(row.customer_name, [
-            row.service_type,row.address,row.phone,row.email,row.notes,row.status
-          ], row.status === "New" ? '<button class="button small ghost" data-grin-action="contacted" data-grin-id="' +
-            cleanText(row.id) + '" type="button">Mark contacted</button>' : ""), "No website requests in the queue.", data.limit)),
-          grinCard("Quotes awaiting a reply", grinRows(data.followUp, row => grinRow(quoteTitle(row), [row.customer_name,money(row.total)]),
-            "No quoted estimates are awaiting approval.", data.limit)),
-          grinCard("Invoice draft candidates", grinRows(data.drafts, row => grinRow(quoteTitle(row), [row.customer_name,money(row.total)],
-            '<button class="button small ghost" data-grin-action="draft-invoice" data-grin-id="' + cleanText(row.id) +
-            '" type="button">Create invoice draft</button>'), "No signed one-time quotes eligible for a new draft.", data.limit)),
-          grinCard("Overdue invoices", grinRows(data.invoices, row => grinRow(invoiceNumber(row),
-            [row.customer_name,"Due " + row.due_date,"Invoice total " + money(row.amount)]), "No overdue invoices found.", data.limit)),
-          grinCard("Scheduled jobs · next 7 days", grinRows(data.jobs, row => grinRow(row.service_type || row.customer_name, [
-            row.customer_name, row.address, row.assigned_employee_name,
-            new Date(row.scheduled_date).toLocaleString("en-US", { timeZone: "America/Boise", dateStyle: "short", timeStyle: "short" })
-          ]), "No scheduled jobs found for the next seven days.", data.limit))
-        ].join("");
-        status.textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-      } catch (failure) {
-        status.textContent = failure.message || "Grin could not load the portal.";
-        target.replaceChildren();
-      } finally {
-        grinLoading = false;
-      }
-    }
-
-    $("#grin-refresh")?.addEventListener("click", () => {
-      loadGrinQueue();
-      loadGrinAutomation();
-    });
-    $("#grin-queue")?.addEventListener("click", async event => {
-      const button = event.target.closest("[data-grin-action]");
-      if (!button || grinAction || grinLoading) return;
-      grinAction = true;
-      button.disabled = true;
-      try {
-        const data = await requestJson("portal-grin", {
-          method: "POST", headers: adminHeaders(),
-          body: JSON.stringify({ action: button.dataset.grinAction, id: button.dataset.grinId })
-        });
-        await loadGrinQueue();
-        $("#grin-status").textContent = data.invoice
-          ? (data.duplicate ? "An invoice is already linked to this quote." : "Draft saved in Invoices & Payments.")
-          : "Lead marked contacted.";
-      } catch (failure) {
-        $("#grin-status").textContent = failure.message;
-      } finally {
-        grinAction = false;
-        button.disabled = false;
-      }
-    });
-    setInterval(() => {
-      if (!document.hidden && $("#portal-app")?.classList.contains("active")) {
-        loadGrinQueue(true);
-        if (!grinAutomationBusy && !$("#grin-inquiry-jobs").contains(document.activeElement)) loadGrinAutomation();
-        checkGrinUpdate();
-      }
-    }, 60000);
 
     function revealAdminEditor(tabId, editorSelector, resultSelector, message) {
       if (tabId) openTab(tabId);
