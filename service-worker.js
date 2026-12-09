@@ -1,4 +1,4 @@
-const CACHE_NAME = "green-grin-app-v101";
+const CACHE_NAME = "green-grin-app-v102";
 const APP_SHELL = [
   "/",
   "/index.html",

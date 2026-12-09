@@ -4238,7 +4238,7 @@
         inset: auto 0 0 0;
         z-index: 50;
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-columns: repeat(6, minmax(0, 1fr));
         gap: 2px;
         padding: 7px 6px max(7px, env(safe-area-inset-bottom));
         border-top: 1px solid rgba(218, 236, 212, 0.2);
@@ -4457,7 +4457,7 @@
     <div class="portal-layout">
     <div class="tabs" role="tablist">
       <button class="tab owner-only active" data-tab="admin-home" type="button">Home</button>
-      <button class="tab owner-only" data-tab="grin" type="button">Grin</button>
+      <button class="tab owner-only" data-tab="grin" type="button">Grin Assistant</button>
       <button class="tab owner-only" data-tab="field-mode" type="button">Field Mode</button>
       <button class="tab active customer-only" data-tab="dashboard" type="button">Dashboard</button>
       <button class="tab customer-only" data-tab="plans" type="button">Plans</button>
@@ -4504,7 +4504,7 @@
     <section id="grin" class="panel owner-only">
       <div class="card">
         <div class="quick-actions">
-          <h2>Grin</h2>
+          <h2>Grin Assistant</h2>
           <button class="button small ghost" id="grin-refresh" type="button">Refresh</button>
         </div>
         <p class="muted">Website requests, quote follow-ups, scheduling, and billing from this portal.</p>
@@ -4740,7 +4740,10 @@
           <h2 id="admin-home-greeting">Good day, Ken.</h2>
           <p id="admin-home-date" class="muted"></p>
         </div>
-        <button class="button field-launch" data-home-go="field-mode" type="button">Open Field Mode</button>
+        <div class="row-actions">
+          <button class="button" data-home-go="grin" type="button">Open Grin Assistant</button>
+          <button class="button secondary field-launch" data-home-go="field-mode" type="button">Open Field Mode</button>
+        </div>
       </div>
 
       <div class="admin-search-shell">
@@ -6668,7 +6671,7 @@
 
     async function appServiceWorker() {
       if (!("serviceWorker" in navigator)) throw new Error("This browser does not support app notifications.");
-      const registration = await navigator.serviceWorker.register("/service-worker.js?v=99");
+      const registration = await navigator.serviceWorker.register("/service-worker.js?v=102");
       await registration.update().catch(() => null);
       return await navigator.serviceWorker.ready || registration;
     }
@@ -6891,7 +6894,8 @@
       setSignedIn({ id: "owner", email: "Owner" });
       adminJobRows = jobsData.jobs || [];
       adminDailyRouteRows = jobsData.daily_routes || [];
-      openTab("admin-home");
+      const initialView = new URLSearchParams(window.location.search).get("view");
+      openTab(initialView === "grin" ? "grin" : "admin-home");
       renderOwnerHome();
       await loadEmployees();
       renderAdminJobList();
@@ -7087,7 +7091,7 @@
       });
       const menu = document.querySelector(".tabs");
       const moreButton = document.querySelector("[data-mobile-menu]");
-      const primaryMobileTabs = ["admin-home", "field-mode", "customers", "invoices"];
+      const primaryMobileTabs = ["admin-home", "field-mode", "customers", "invoices", "mowing-contract"];
       moreButton?.classList.toggle("active", !primaryMobileTabs.includes(mainTabId));
       menu?.classList.remove("mobile-menu-open");
       moreButton?.setAttribute("aria-expanded", "false");
@@ -7114,14 +7118,14 @@
 
     async function loadGrinQueue(silent = false) {
       const panel = $("#grin");
-      if (!panel?.classList.contains("active") || grinLoading || (silent && grinAction)) return;
+      if (activeAccount?.id !== "owner" || !panel?.classList.contains("active") || grinLoading || (silent && grinAction)) return;
       const status = $("#grin-status");
       const target = $("#grin-queue");
       grinLoading = true;
       if (!silent) status.textContent = "Loading portal records…";
       try {
         const data = await requestJson("portal-grin", { headers: adminHeaders() });
-        if (!panel.classList.contains("active")) return;
+        if (activeAccount?.id !== "owner" || !panel.classList.contains("active")) return;
         const quoteTitle = row => row.estimate_number + " · " + row.project_title;
         target.innerHTML = [
           grinCard("Website requests", grinRows(data.leads, row => grinRow(row.customer_name, [
@@ -15094,7 +15098,7 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/service-worker.js?v=100").catch(() => null);
+      navigator.serviceWorker.register("/service-worker.js?v=102").catch(() => null);
       });
     }
 
