@@ -4509,6 +4509,10 @@
         </div>
         <p class="muted">Grin checks portal work and processes approved company inquiries in the background.</p>
         <div id="grin-status" class="muted" role="status"></div>
+        <div id="grin-update" hidden>
+          <span id="grin-update-message" role="status">A Grin update is available.</span>
+          <button class="button small ghost" id="grin-update-now" type="button">Update Grin</button>
+        </div>
       </div>
       <div class="grid">
         <section class="card">
@@ -7133,6 +7137,7 @@
       if (tabId === "grin") {
         loadGrinQueue();
         loadGrinAutomation();
+        checkGrinUpdate();
       }
     }
 
@@ -7141,6 +7146,41 @@
     let grinInquiry;
     let grinEmailReady = false;
     let grinAutomationBusy = false;
+    let grinPageVersion = "";
+    let grinVersionCheckedAt = 0;
+    let grinVersionChecking = false;
+
+    async function checkGrinUpdate() {
+      if (activeAccount?.id !== "owner" || !$("#grin").classList.contains("active") ||
+          document.hidden || grinVersionChecking || Date.now() - grinVersionCheckedAt < 5 * 60000) return;
+      grinVersionChecking = true;
+      try {
+        const response = await fetch("/admin/?view=grin", {
+          method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(5000)
+        });
+        if (!response.ok) return;
+        const version = response.headers.get("ETag");
+        if (!version) return;
+        if (grinPageVersion && version !== grinPageVersion) $("#grin-update").hidden = false;
+        grinPageVersion ||= version;
+        grinVersionCheckedAt = Date.now();
+      } catch {
+        // Retry once the portal is reachable.
+      } finally {
+        grinVersionChecking = false;
+      }
+    }
+
+    $("#grin-update-now")?.addEventListener("click", () => {
+      const form = $("#grin-inquiry-form");
+      const hasDraft = [...form.querySelectorAll("input, textarea")].some(field => field.value.trim());
+      if (hasDraft || grinAutomationBusy || grinAction) {
+        $("#grin-update-message").textContent = "Finish or clear the inquiry before updating Grin.";
+        return;
+      }
+      window.location.assign("/admin/?view=grin");
+    });
+    document.addEventListener("visibilitychange", () => checkGrinUpdate());
 
     async function loadGrinAutomation() {
       if (activeAccount?.id !== "owner" || !$("#grin")?.classList.contains("active")) return;
@@ -7324,6 +7364,7 @@
       if (!document.hidden && $("#portal-app")?.classList.contains("active")) {
         loadGrinQueue(true);
         if (!grinAutomationBusy && !$("#grin-inquiry-jobs").contains(document.activeElement)) loadGrinAutomation();
+        checkGrinUpdate();
       }
     }, 60000);
 
