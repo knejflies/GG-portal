@@ -4457,6 +4457,7 @@
     <div class="portal-layout">
     <div class="tabs" role="tablist">
       <button class="tab owner-only active" data-tab="admin-home" type="button">Home</button>
+      <button class="tab owner-only" data-tab="grin" type="button">Grin</button>
       <button class="tab owner-only" data-tab="field-mode" type="button">Field Mode</button>
       <button class="tab active customer-only" data-tab="dashboard" type="button">Dashboard</button>
       <button class="tab customer-only" data-tab="plans" type="button">Plans</button>
@@ -4499,6 +4500,18 @@
           <button id="test-push" class="button small ghost" type="button">Send Test Ding</button>
         </div>
       </div>
+
+    <section id="grin" class="panel owner-only">
+      <div class="card">
+        <div class="quick-actions">
+          <h2>Grin</h2>
+          <button class="button small ghost" id="grin-refresh" type="button">Refresh</button>
+        </div>
+        <p class="muted">Website requests, quote follow-ups, scheduling, and billing from this portal.</p>
+        <div id="grin-status" class="muted" role="status"></div>
+      </div>
+      <div id="grin-queue" class="grid"></div>
+    </section>
 
     <section id="dashboard" class="panel active">
       <div class="three">
@@ -7080,7 +7093,87 @@
       moreButton?.setAttribute("aria-expanded", "false");
       if (tabId === "admin-home" || tabId === "field-mode") renderOwnerHome();
       if (tabId === "sprinkler-blowouts") loadBlowoutLeads();
+      if (tabId === "grin") loadGrinQueue();
     }
+
+    let grinLoading = false;
+    let grinAction = false;
+    function grinRows(rows, render, emptyText, limit) {
+      return rows.length ? rows.map(render).join("") + (rows.length === limit ? "<p class=\"muted\">Showing the first " + limit + " records.</p>" : "")
+        : "<p class=\"muted\">" + cleanText(emptyText) + "</p>";
+    }
+
+    function grinCard(title, content) {
+      return '<section class="card"><h3>' + cleanText(title) + '</h3>' + content + '</section>';
+    }
+
+    function grinRow(title, details, action = "") {
+      return '<div class="list-item"><strong>' + cleanText(title) + '</strong><p class="muted">' +
+        details.filter(Boolean).map(cleanText).join(" · ") + '</p>' + action + '</div>';
+    }
+
+    async function loadGrinQueue(silent = false) {
+      const panel = $("#grin");
+      if (!panel?.classList.contains("active") || grinLoading || (silent && grinAction)) return;
+      const status = $("#grin-status");
+      const target = $("#grin-queue");
+      grinLoading = true;
+      if (!silent) status.textContent = "Loading portal records…";
+      try {
+        const data = await requestJson("portal-grin", { headers: adminHeaders() });
+        if (!panel.classList.contains("active")) return;
+        const quoteTitle = row => row.estimate_number + " · " + row.project_title;
+        target.innerHTML = [
+          grinCard("Website requests", grinRows(data.leads, row => grinRow(row.customer_name, [
+            row.service_type,row.address,row.phone,row.email,row.notes,row.status
+          ], row.status === "New" ? '<button class="button small ghost" data-grin-action="contacted" data-grin-id="' +
+            cleanText(row.id) + '" type="button">Mark contacted</button>' : ""), "No website requests in the queue.", data.limit)),
+          grinCard("Quotes awaiting a reply", grinRows(data.followUp, row => grinRow(quoteTitle(row), [row.customer_name,money(row.total)]),
+            "No quoted estimates are awaiting approval.", data.limit)),
+          grinCard("Invoice draft candidates", grinRows(data.drafts, row => grinRow(quoteTitle(row), [row.customer_name,money(row.total)],
+            '<button class="button small ghost" data-grin-action="draft-invoice" data-grin-id="' + cleanText(row.id) +
+            '" type="button">Create invoice draft</button>'), "No signed one-time quotes eligible for a new draft.", data.limit)),
+          grinCard("Overdue invoices", grinRows(data.invoices, row => grinRow(invoiceNumber(row),
+            [row.customer_name,"Due " + row.due_date,"Invoice total " + money(row.amount)]), "No overdue invoices found.", data.limit)),
+          grinCard("Scheduled jobs · next 7 days", grinRows(data.jobs, row => grinRow(row.service_type || row.customer_name, [
+            row.customer_name, row.address, row.assigned_employee_name,
+            new Date(row.scheduled_date).toLocaleString("en-US", { timeZone: "America/Boise", dateStyle: "short", timeStyle: "short" })
+          ]), "No scheduled jobs found for the next seven days.", data.limit))
+        ].join("");
+        status.textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      } catch (failure) {
+        status.textContent = failure.message || "Grin could not load the portal.";
+        target.replaceChildren();
+      } finally {
+        grinLoading = false;
+      }
+    }
+
+    $("#grin-refresh")?.addEventListener("click", () => loadGrinQueue());
+    $("#grin-queue")?.addEventListener("click", async event => {
+      const button = event.target.closest("[data-grin-action]");
+      if (!button || grinAction || grinLoading) return;
+      grinAction = true;
+      button.disabled = true;
+      try {
+        const data = await requestJson("portal-grin", {
+          method: "POST", headers: adminHeaders(),
+          body: JSON.stringify({ action: button.dataset.grinAction, id: button.dataset.grinId })
+        });
+        await loadGrinQueue();
+        $("#grin-status").textContent = data.invoice
+          ? (data.duplicate ? "An invoice is already linked to this quote." : "Draft saved in Invoices & Payments.")
+          : "Lead marked contacted.";
+      } catch (failure) {
+        $("#grin-status").textContent = failure.message;
+      } finally {
+        grinAction = false;
+        button.disabled = false;
+      }
+    });
+    setInterval(() => {
+      if (!document.hidden && $("#portal-app")?.classList.contains("active")) loadGrinQueue(true);
+    }, 60000);
 
     function revealAdminEditor(tabId, editorSelector, resultSelector, message) {
       if (tabId) openTab(tabId);
