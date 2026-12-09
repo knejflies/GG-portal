@@ -184,8 +184,23 @@ function invoicePdfAttachment(invoice, receipt = false) {
   let y = 540;
   for (const item of normalizeLineItems(invoice.line_items)) { const description = String(item.description || "Service"); const pieces = []; for (let i = 0; i < description.length; i += 40) pieces.push(description.slice(i, i + 40)); text(72, y, 9, pieces[0] || "Service"); if (pieces.length > 1) text(72, y - 12, 8, pieces.slice(1).join(" "), "0.32 0.40 0.35"); text(350, y, 9, `${item.quantity} ${item.unit}`); text(415, y, 9, money(item.rate)); text(490, y, 9, money(item.amount)); y -= 25 + Math.max(0, pieces.length - 1) * 11; commands.push(`0.82 0.88 0.82 RG 56 ${y + 10} m 556 ${y + 10} l S`); }
   y = Math.max(y - 8, 270); rect(340, y - 28, 216, 42, "0.85 0.94 0.84"); bold(356, y - 4, 10, "TOTAL", "0.03 0.21 0.11"); bold(480, y - 4, 15, money(invoice.amount), "0.03 0.21 0.11");
-  if (invoice.notes) { text(56, y - 56, 9, "Notes", "0.32 0.40 0.35", "F2"); text(56, y - 72, 8, String(invoice.notes).slice(0, 120), "0.32 0.40 0.35"); }
-  const paymentY = Math.max(100, y - (invoice.notes ? 118 : 78));
+  const detailEntries = [];
+  if (invoice.notes) detailEntries.push(["Notes", String(invoice.notes)]);
+  if (invoice.project_scope) detailEntries.push(["Project scope", String(invoice.project_scope)]);
+  if (detailEntries.length) {
+    const detailHeight = 24 + detailEntries.length * 25;
+    const detailY = y - 54;
+    rect(56, detailY - detailHeight, 500, detailHeight, "0.97 0.99 0.96");
+    let detailLineY = detailY - 16;
+    for (const [label, value] of detailEntries) {
+      bold(72, detailLineY, 8, `${label}:`, "0.32 0.40 0.35");
+      const cleanValue = value.replace(/\s+/g, " ").slice(0, 105);
+      text(150, detailLineY, 8, cleanValue, "0.06 0.15 0.10");
+      detailLineY -= 25;
+    }
+    y = detailY - detailHeight;
+  }
+  const paymentY = Math.max(100, y - 78);
   rect(56, paymentY, 500, 60, "0.95 0.98 0.94"); bold(72, paymentY + 40, 10, receipt ? "Payment received - thank you for choosing Green Grin." : "Payment options", "0.03 0.21 0.11"); text(72, paymentY + 24, 8, receipt ? "This receipt confirms your payment was recorded." : "Pay securely by card from the email or review invoice online.", "0.32 0.40 0.35"); text(72, paymentY + 10, 8, receipt ? "" : `Venmo: @${VENMO_HANDLE}  |  Checks payable to Green Grin Lawns.`, "0.32 0.40 0.35");
   text(56, 48, 9, "Green Grin Lawn & Landscape  |  208-614-2515  |  ken@greengrinlawns.com", "0.32 0.40 0.35");
   const content = commands.join("\n");
