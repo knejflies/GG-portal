@@ -4,6 +4,9 @@
 [functions."automatic-payments"]
   schedule = "0 15 * * *"
 
+[functions."grin-worker"]
+  schedule = "*/15 * * * *"
+
 [[redirects]]
   from = "/giveaway"
   to = "/giveaway.html"

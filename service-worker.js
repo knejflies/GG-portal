@@ -1,4 +1,4 @@
-const CACHE_NAME = "green-grin-app-v102";
+const CACHE_NAME = "green-grin-app-v103";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -9,6 +9,7 @@ const APP_SHELL = [
   "/manifest.webmanifest",
   "/manifest-customer.webmanifest",
   "/manifest-admin.webmanifest",
+  "/manifest-grin.webmanifest",
   "/manifest-employee.webmanifest",
   "/assets/green-grin-tab-icon.png",
   "/assets/green-grin-pwa-192.png",

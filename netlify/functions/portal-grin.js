@@ -1,5 +1,6 @@
 const { createHash } = require("node:crypto");
 const { header, isAdminRequest } = require("./portal-auth");
+const { createAutomation } = require("../lib/grin-automation");
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 const isId = value => /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(String(value || ""));
 const origins = new Set(["https://greengrinlawns.com", "https://www.greengrinlawns.com"]);
@@ -161,9 +162,17 @@ exports.handler = async event => {
   try {
     if (!isAdminRequest(event)) throw error(401, "Owner sign-in is required.");
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) throw error(503, "Portal records are temporarily unavailable.");
-    if (event.httpMethod === "GET") return response(200, await loadQueue());
+    if (event.httpMethod === "GET") {
+      const section = new URLSearchParams(event.rawQuery || "").get("section");
+      return response(200, section === "automation" ? await automation.readStatus() : await loadQueue());
+    }
     if (event.httpMethod === "POST") {
       const body = readBody(event);
+      if (body.action === "queue-inquiry") return response(202, await automation.addInquiry(body));
+      if (body.action === "cancel-inquiry") return response(200, await automation.cancel(body.id));
+      if (body.action === "set-auto-draft" && typeof body.enabled === "boolean") {
+        return response(200, await automation.changeAutoDraft(body.enabled));
+      }
       if (!isId(body.id)) throw error(400, "Select a valid record.");
       if (body.action === "draft-invoice") return response(200, await createInvoiceDraft(body.id));
       if (body.action === "contacted") {
@@ -177,3 +186,6 @@ exports.handler = async event => {
     return response(failure.status || 500, { error: failure.status ? failure.message : "Grin could not complete the request." });
   }
 };
+
+const automation = createAutomation(database, { getQueue: loadQueue, draftInvoice: createInvoiceDraft });
+exports.runGrinWorker = () => automation.tick();
