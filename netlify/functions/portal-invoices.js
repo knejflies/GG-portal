@@ -165,6 +165,18 @@ function invoicePdfAttachment(invoice, receipt = false) {
   const bold = (x, y, size, value, color = "0.06 0.15 0.10") => text(x, y, size, value, color, "F2");
   const rect = (x, y, width, height, color) => commands.push(`${color} rg ${x} ${y} ${width} ${height} re f`);
   const money = (value) => `$${Number(value || 0).toFixed(2)}`;
+  const wrapText = (value, maxChars) => {
+    const words = String(value ?? "").replace(/\s+/g, " ").trim().split(" ");
+    const lines = [];
+    let line = "";
+    for (const word of words) {
+      if (!line) line = word;
+      else if (`${line} ${word}`.length <= maxChars) line += ` ${word}`;
+      else { lines.push(line); line = word; }
+    }
+    if (line) lines.push(line);
+    return lines.length ? lines : [""];
+  };
   rect(0, 0, 612, 792, "0.93 0.96 0.92");
   rect(36, 28, 540, 736, "1 1 1");
   rect(36, 688, 540, 76, "0.03 0.21 0.11");
@@ -188,15 +200,15 @@ function invoicePdfAttachment(invoice, receipt = false) {
   if (invoice.notes) detailEntries.push(["Notes", String(invoice.notes)]);
   if (invoice.project_scope) detailEntries.push(["Project scope", String(invoice.project_scope)]);
   if (detailEntries.length) {
-    const detailHeight = 24 + detailEntries.length * 25;
+    const detailLines = detailEntries.map(([label, value]) => ({ label, lines: wrapText(value, 72).slice(0, 3) }));
+    const detailHeight = 20 + detailLines.reduce((total, entry) => total + Math.max(1, entry.lines.length) * 16 + 8, 0);
     const detailY = y - 54;
     rect(56, detailY - detailHeight, 500, detailHeight, "0.97 0.99 0.96");
     let detailLineY = detailY - 16;
-    for (const [label, value] of detailEntries) {
-      bold(72, detailLineY, 8, `${label}:`, "0.32 0.40 0.35");
-      const cleanValue = value.replace(/\s+/g, " ").slice(0, 105);
-      text(150, detailLineY, 8, cleanValue, "0.06 0.15 0.10");
-      detailLineY -= 25;
+    for (const entry of detailLines) {
+      bold(72, detailLineY, 8, `${entry.label}:`, "0.32 0.40 0.35");
+      entry.lines.forEach((line, index) => text(150, detailLineY - (index * 16), 8, line, "0.06 0.15 0.10"));
+      detailLineY -= Math.max(1, entry.lines.length) * 16 + 8;
     }
     y = detailY - detailHeight;
   }
