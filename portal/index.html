@@ -3328,9 +3328,9 @@
     @media (max-width: 700px) {
       html { scroll-padding-top: 128px; }
       body { overflow-x: hidden; }
-      header { position: sticky; top: 0; z-index: 30; }
+      header { position: sticky; top: 0; z-index: 30; padding-top: env(safe-area-inset-top); }
       .wrap { width: min(100% - 20px, 1180px); }
-      .nav { min-height: 58px; gap: 8px; }
+      .nav { min-height: 64px; gap: 8px; }
       .brand img { width: 118px; }
       .nav-actions { min-width: 0; gap: 6px; }
       .nav-actions .account-pill { display: none !important; }
@@ -3349,7 +3349,7 @@
       .portal-layout { display: block; }
       .tabs {
         position: sticky;
-        top: 58px;
+        top: calc(64px + env(safe-area-inset-top));
         z-index: 24;
         display: flex;
         flex-flow: row nowrap;

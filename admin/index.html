@@ -4097,9 +4097,9 @@
     @media (max-width: 700px) {
       html { scroll-padding-top: 128px; }
       body { overflow-x: hidden; }
-      header { position: sticky; top: 0; z-index: 30; }
+      header { position: sticky; top: 0; z-index: 30; padding-top: env(safe-area-inset-top); }
       .wrap { width: min(100% - 20px, 1180px); }
-      .nav { min-height: 58px; gap: 8px; }
+      .nav { min-height: 64px; gap: 8px; }
       .brand img { width: 118px; }
       .nav-actions { min-width: 0; gap: 6px; }
       .nav-actions .account-pill { display: none !important; }
@@ -4216,7 +4216,7 @@
       body.admin-site .portal-layout { display: block; }
       body.admin-site .tabs {
         position: fixed;
-        inset: 58px 10px calc(70px + env(safe-area-inset-bottom)) 10px;
+        inset: calc(64px + env(safe-area-inset-top)) 10px calc(70px + env(safe-area-inset-bottom)) 10px;
         z-index: 45;
         display: none;
         width: auto;
