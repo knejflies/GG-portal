@@ -2,8 +2,11 @@ const assert = require("node:assert/strict");
 
 process.env.GREEN_GRIN_INVOICE_FROM = "Green Grin Lawn & Landscape <ken@greengrinlawns.com>";
 process.env.GREEN_GRIN_PORTAL_URL = "https://portal.greengrinlawns.com/portal/";
+process.env.GREEN_GRIN_ADMIN_PIN = "preview-test-pin";
+process.env.SUPABASE_URL = "https://example.invalid";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "preview-test-key";
 
-const { invoicePayload, invoiceEmailPayload, escapeHtml } = require("../netlify/functions/portal-invoices.js")._test;
+const { handler, _test: { invoicePayload, invoiceEmailPayload, escapeHtml } } = require("../netlify/functions/portal-invoices.js");
 
 assert.equal(escapeHtml('<script>"test"</script>'), "&lt;script&gt;&quot;test&quot;&lt;/script&gt;");
 
@@ -35,14 +38,16 @@ const calculated = invoicePayload({
   discount: 5,
   tax_rate: 6,
   line_items: [
-    { description: "Monthly mowing", category: "Service", quantity: 1, unit: "visit", rate: 100 },
-    { description: "Weed spray", category: "Spray", quantity: 12, unit: "oz", rate: 0.5 }
+    { description: "Monthly mowing", category: "Service", quantity: 1, unit: "visit", rate: 100, service_date: "2027-03-28" },
+    { description: "Weed spray", category: "Spray", quantity: 12, unit: "oz", rate: 0.5, service_date: "2027-02-30" }
   ]
 });
 assert.equal(calculated.subtotal, 106);
 assert.equal(calculated.tax_amount, 6.06);
 assert.equal(calculated.amount, 107.06);
 assert.equal(calculated.line_items[1].amount, 6);
+assert.equal(calculated.line_items[0].service_date, "2027-03-28");
+assert.equal(calculated.line_items[1].service_date, "");
 
 const project = invoicePayload({
   customer_name: "One-time Customer",
@@ -75,6 +80,70 @@ for (const file of ["admin/index.html", "portal/index.html"]) {
   assert.ok(html.includes('notify_customer: nextStatus === "Paid"'), `${file} must request a receipt when an invoice is marked paid.`);
   assert.ok(html.includes("Invoice closed and moved to paid."), `${file} must clearly confirm closeout.`);
   assert.ok(html.includes('$("#paid-invoice-archive").open = false'), `${file} must close the paid archive after closeout.`);
+  assert.match(html, /class="invoice-item-service-date" type="date"/);
+  assert.match(html, /service_date: row\.querySelector\("\.invoice-item-service-date"\)\?\.value/);
 }
 
-console.log("Invoice email tests passed.");
+async function checkPrintPreview() {
+  const saved = {
+    ...project,
+    id: "12345678-test",
+    status: "Sent",
+    sent_at: "2027-04-02T01:00:00Z",
+    service_line: "Landscape maintenance",
+    line_items: Array.from({ length: 50 }, (_, index) => ({
+      description: `Visit ${index + 1}`, service_date: "2027-03-28", quantity: 1, rate: 16.5
+    })),
+    notes: "Start of notes.\n" + "Long invoice note. ".repeat(120) + "End of notes."
+  };
+  const realFetch = global.fetch;
+  const requests = [];
+  global.fetch = async (url, options) => {
+    requests.push({ url, method: options.method });
+    return { ok: true, json: async () => [saved] };
+  };
+  const preview = (body, authenticated = true) => handler({
+    httpMethod: "POST", rawQuery: "preview=1", body: JSON.stringify(body),
+    headers: authenticated ? { "x-admin-pin": "preview-test-pin" } : {}
+  });
+  try {
+    assert.equal((await preview({ id: saved.id }, false)).statusCode, 401);
+    assert.equal(requests.length, 0);
+    const result = await preview({ id: saved.id });
+    assert.equal(result.statusCode, 200, result.body);
+    assert.equal(result.headers["Cache-Control"], "private, no-store");
+    const { attachment } = JSON.parse(result.body);
+    assert.deepEqual(attachment, invoiceEmailPayload(saved).attachments[0]);
+    const pdf = Buffer.from(attachment.content, "base64").toString("ascii");
+    assert.match(pdf, /Visit 50/);
+    assert.match(pdf, /End of notes\./);
+    assert.match(pdf, /March 28, 2027/);
+    assert.match(pdf, /April 1, 2027/);
+    assert.match(pdf, /\/Type \/Pages .*?\/Count [2-9]/);
+    assert.equal((await preview({ id: saved.id, receipt: true })).statusCode, 409);
+    saved.status = "Paid";
+    saved.payment_confirmed_at = "2027-04-08T19:00:00Z";
+    const receipt = JSON.parse((await preview({ id: saved.id, receipt: true })).body).attachment;
+    const emailedReceipt = invoiceEmailPayload(saved, { receipt: true });
+    assert.deepEqual(receipt, emailedReceipt.attachments[0]);
+    assert.match(emailedReceipt.text, /Invoice date: April 1, 2027/);
+    assert.match(emailedReceipt.text, /Payment date: April 8, 2027/);
+    assert.match(emailedReceipt.html, /Payment date:<\/strong> April 8, 2027/);
+    assert.match(emailedReceipt.html, /Visit 50<br><span[^>]*>March 28, 2027/);
+
+    const draft = await preview({ draft: { id: saved.id, line_items: calculated.line_items, discount: 5, tax_rate: 6 } });
+    assert.equal(draft.statusCode, 200, draft.body);
+    assert.match(Buffer.from(JSON.parse(draft.body).attachment.content, "base64").toString("ascii"), /\$107\.06/);
+    const unsaved = await preview({ draft: { amount: 100 } });
+    assert.equal(unsaved.statusCode, 200);
+    assert.ok(requests.every(({ url, method }) => url.includes("/rest/v1/green_grin_invoices?") && !method),
+      "Preview may read the invoice but must never save it or send a notification.");
+  } finally {
+    global.fetch = realFetch;
+  }
+}
+
+checkPrintPreview().then(() => console.log("Invoice email and print preview tests passed.")).catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -3258,7 +3258,7 @@
 
     .invoice-line-row {
       display: grid;
-      grid-template-columns: minmax(170px, 2fr) 120px 90px 110px 110px 100px 44px;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, .8fr) 44px;
       gap: 8px;
       align-items: end;
       padding: 10px;
@@ -3268,6 +3268,14 @@
     }
 
     .invoice-line-row label { font-size: 0.72rem; }
+    .invoice-line-row > * { min-width: 0; }
+    .invoice-line-description {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 155px);
+      gap: 8px;
+    }
+    .invoice-line-description label { display: block; min-width: 0; }
     .invoice-line-total { min-height: 46px; display: flex; align-items: center; justify-content: flex-end; font-weight: 950; color: var(--role-accent); }
     .invoice-line-remove { width: 44px; min-width: 44px; padding: 0; }
 
@@ -4736,6 +4744,7 @@
 
   <script src="/assets/green-grin-calculator.js"></script>
   <script src="/assets/green-grin-session.js"></script>
+  <script src="/assets/green-grin-invoice-preview.js"></script>
   <script src="/assets/green-grin-bookkeeping.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://secure.helcim.app/helcim-pay/services/start.js"></script>
@@ -7075,7 +7084,8 @@
         category: String(item?.category || "Service"),
         quantity: Math.max(0, Number(item?.quantity) || 0),
         unit: String(item?.unit || "each"),
-        rate: Math.max(0, Number(item?.rate) || 0)
+        rate: Math.max(0, Number(item?.rate) || 0),
+        service_date: String(item?.service_date || "")
       })).filter((item) => item.description || item.quantity || item.rate);
     }
 
@@ -7085,7 +7095,10 @@
       const units = ["each", "visit", "hour", "sq ft", "1,000 sq ft", "oz", "gal", "lb", "bag", "yard"];
       return `
         <div class="invoice-line-row">
-          <div class="invoice-line-description"><label>Description</label><input class="invoice-item-description" value="${cleanText(line.description)}" placeholder="Weekly mowing or product name" /></div>
+          <div class="invoice-line-description">
+            <label>Description<input class="invoice-item-description" value="${cleanText(line.description)}" placeholder="Weekly mowing or product name" /></label>
+            <label>Service date<input class="invoice-item-service-date" type="date" value="${cleanText(line.service_date || "")}" /></label>
+          </div>
           <div><label>Category</label><select class="invoice-item-category">${["Service", "Spray", "Fertilizer", "Material", "Labor", "Other"].map((category) => `<option${category === line.category ? " selected" : ""}>${category}</option>`).join("")}</select></div>
           <div><label>Quantity</label><input class="invoice-item-quantity" type="number" min="0" step="0.01" value="${line.quantity || 1}" /></div>
           <div><label>Unit</label><select class="invoice-item-unit">${units.map((unit) => `<option${unit === line.unit ? " selected" : ""}>${unit}</option>`).join("")}</select></div>
@@ -7101,7 +7114,8 @@
         category: row.querySelector(".invoice-item-category")?.value || "Service",
         quantity: Number(row.querySelector(".invoice-item-quantity")?.value) || 0,
         unit: row.querySelector(".invoice-item-unit")?.value || "each",
-        rate: Number(row.querySelector(".invoice-item-rate")?.value) || 0
+        rate: Number(row.querySelector(".invoice-item-rate")?.value) || 0,
+        service_date: row.querySelector(".invoice-item-service-date")?.value || ""
       })).filter((item) => item.quantity > 0 && item.description);
     }
 
@@ -7135,20 +7149,15 @@
       return `<div class="invoice-items-summary">${lines.map((item) => `<p><strong>${cleanText(item.description)}</strong> - ${cleanText(String(item.quantity))} ${cleanText(item.unit)} at ${cleanText(money(item.rate))} = ${cleanText(money(item.quantity * item.rate))}</p>`).join("")}</div>`;
     }
 
-    function printInvoice(invoice) {
-      const lines = normalizedInvoiceLines(invoice.line_items);
-      const popup = window.open("", "_blank", "width=820,height=900");
-      if (!popup) {
-        $("#invoice-result").innerHTML = notice("Allow pop-ups once to print this invoice.", true);
-        return;
-      }
-      const rows = lines.map((item) => `<tr><td>${cleanText(item.description)}</td><td>${cleanText(item.quantity)} ${cleanText(item.unit)}</td><td>${cleanText(money(item.rate))}</td><td>${cleanText(money(item.quantity * item.rate))}</td></tr>`).join("");
-      const address = invoice.service_address ? `<p><strong>Project address:</strong> ${cleanText(invoice.service_address)}</p>` : "";
-      const scope = invoice.project_scope ? `<section class="scope"><h2>Project scope</h2><p>${cleanText(invoice.project_scope)}</p></section>` : "";
-      const approval = invoice.accepted_at ? `<p class="approval"><strong>Approved by ${cleanText(invoice.accepted_by || "Customer")}</strong> on ${cleanText(new Date(invoice.accepted_at).toLocaleString())}</p>` : "";
-      popup.document.write(`<!doctype html><html><head><title>${invoiceNumber(invoice)}</title><style>body{font-family:Arial,sans-serif;color:#102419;margin:40px}header{border-bottom:4px solid #78c653;padding-bottom:18px;margin-bottom:26px}h1{color:#07351d}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{padding:10px;border-bottom:1px solid #ccd8c9;text-align:left}th:last-child,td:last-child{text-align:right}.total{text-align:right;font-size:22px;font-weight:bold}.muted{color:#637267}.scope{margin:22px 0;padding:16px;background:#f2f8ef;border-left:4px solid #78c653}.scope p{white-space:pre-wrap}.approval{padding:12px;border:1px solid #78c653;background:#f4faef}@media print{button{display:none}}</style></head><body><header><h1>Green Grin Lawns</h1><p>Invoice ${invoiceNumber(invoice)}</p></header><h2>${cleanText(invoice.customer_name || "Customer")}</h2><p>${cleanText(invoice.email || "")} ${cleanText(invoice.phone || "")}</p>${address}<p><strong>Due:</strong> ${cleanText(invoice.due_date ? displayScheduleDate(invoice.due_date) : "Upon receipt")}</p>${scope}<table><thead><tr><th>Description</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows || `<tr><td>${cleanText(invoice.service_line || invoice.notes || "Service")}</td><td>1 each</td><td>${cleanText(money(invoice.amount))}</td><td>${cleanText(money(invoice.amount))}</td></tr>`}</tbody></table><p class="total">Total: ${cleanText(money(invoice.amount))}</p>${approval}${invoice.notes ? `<p><strong>Notes:</strong> ${cleanText(invoice.notes)}</p>` : ""}<button onclick="window.print()">Print Invoice</button></body></html>`);
-      popup.document.close();
-      popup.focus();
+    function printInvoice(invoice, draft = false, receipt = false) {
+      const body = draft ? { draft: invoice } : { id: invoice.id, receipt };
+      return window.GreenGrinInvoicePreview.open(() => requestJson("portal-invoices?preview=1", {
+        method: "POST",
+        headers: adminHeaders(),
+        body: JSON.stringify(body)
+      })).catch((error) => {
+        $("#invoice-result").innerHTML = notice(cleanText(error.message), true);
+      });
     }
 
     function isPaidInvoice(invoice) {
@@ -7193,6 +7202,7 @@
             <div class="row-actions">
               <button class="button small ghost" data-invoice-action="edit" type="button">Edit</button>
               <button class="button small ghost" data-invoice-action="print" type="button">Print</button>
+              ${isPaidInvoice(invoice) ? '<button class="button small ghost" data-invoice-action="print-receipt" type="button">Print Receipt</button>' : ""}
               ${invoice.status === "Draft" ? `<button class="button small" data-invoice-action="send" type="button">Send</button>` : ""}
               ${isPaidInvoice(invoice) ? `<button class="button small ghost" data-invoice-action="reopen" type="button">Move To Open</button>` : `<button class="button small secondary" data-invoice-action="paid" type="button">Mark Paid</button>`}
               <button class="button small ghost" data-invoice-action="delete" type="button">Delete</button>
@@ -8851,19 +8861,22 @@
     $("#invoice-print-draft").addEventListener("click", () => {
       const selectedCustomer = selectedInvoiceCustomer() || {};
       const calculation = calculateInvoiceForm();
+      const id = $("#invoice_id").value;
       printInvoice({
-        id: $("#invoice_id").value,
+        id,
         customer_name: selectedCustomer.name || "Customer",
         email: selectedCustomer.email || "",
         phone: selectedCustomer.phone || "",
         service_address: invoiceServiceAddress(selectedCustomer),
         project_scope: $("#invoice_project_scope").value,
         due_date: $("#invoice_due").value,
-        service_line: $("#invoice_custom_service").value,
+        service_line: $("#invoice_custom_service").value || "Green Grin service",
         notes: $("#invoice_notes").value,
-        amount: calculation.total,
+        subtotal: calculation.subtotal,
+        discount: calculation.discount,
+        tax_rate: calculation.taxRate,
         line_items: calculation.lines
-      });
+      }, true);
     });
     renderInvoiceLines();
 
@@ -8902,6 +8915,7 @@
         line_items: calculation.lines,
         due_date: $("#invoice_due").value || null,
         status: intent === "send" ? "Sent" : ($("#invoice_status").value === "Sent" ? "Draft" : ($("#invoice_status").value || "Draft")),
+        sent_at: existingInvoice.sent_at || null,
         service_line: $("#invoice_custom_service").value || "Green Grin service",
         service_address: invoiceServiceAddress(selectedCustomer),
         project_scope: $("#invoice_project_scope").value,
@@ -8911,6 +8925,8 @@
         payment_reference: existingInvoice.payment_reference || "",
         payment_reported_at: existingInvoice.payment_reported_at || null,
         payment_confirmed_at: existingInvoice.payment_confirmed_at || null,
+        source_estimate_id: existingInvoice.source_estimate_id || null,
+        source_estimate_number: existingInvoice.source_estimate_number || "",
         notify_customer: intent === "send"
       };
       $("#invoice-result").innerHTML = notice(intent === "send" ? "Sending invoice..." : "Saving draft...");
@@ -8966,8 +8982,8 @@
       const id = button.closest(".invoice")?.dataset.id;
       const invoice = invoiceDrafts.find((item) => item.id === id);
       if (!invoice) return;
-      if (button.dataset.invoiceAction === "print") {
-        printInvoice(invoice);
+      if (["print", "print-receipt"].includes(button.dataset.invoiceAction)) {
+        printInvoice(invoice, false, button.dataset.invoiceAction === "print-receipt");
         return;
       }
       if (button.dataset.invoiceAction === "delete") {

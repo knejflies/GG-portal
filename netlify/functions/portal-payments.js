@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { requireAccounting } = require("./accounting-auth");
 const { isAdminRequest } = require("./portal-auth");
+const { invoiceEmailPayload } = require("./portal-invoices");
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
@@ -13,7 +14,6 @@ const HELCIM_PAYMENT_METHOD = ["cc", "cc-ach"].includes(String(process.env.GREEN
 const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
 const RECEIPT_FROM = process.env.GREEN_GRIN_INVOICE_FROM || "Green Grin Lawns <ken@greengrinlawns.com>";
 const PORTAL_URL = process.env.GREEN_GRIN_PORTAL_URL || "https://portal.greengrinlawns.com/portal/";
-const EMAIL_LOGO_URL = process.env.GREEN_GRIN_EMAIL_LOGO_URL || "https://portal.greengrinlawns.com/assets/green-grin-logo.png";
 const OWNER_EMAIL = process.env.GREEN_GRIN_ADMIN_EMAIL || "ken@greengrinlawns.com";
 
 const headers = {
@@ -106,18 +106,10 @@ async function sendReceiptOnce(invoice) {
   if (!invoice?.id || !invoice.email || !RESEND_API_KEY) return { sent: false, skipped: true, reason: !invoice?.email ? "Customer has no email address." : "Receipt email is not configured." };
   const currentRows = await supabase(`green_grin_invoices?select=id,receipt_sent_at&id=eq.${encodeURIComponent(invoice.id)}&limit=1`).catch(() => []);
   if (currentRows?.[0]?.receipt_sent_at) return { sent: false, skipped: true, duplicate: true, reason: "Receipt was already sent." };
-  const amount = `$${Number(invoice.amount || 0).toFixed(2)}`;
-  const customer = invoice.customer_name || "there";
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json", "User-Agent": "Green-Grin-Portal/1.0" },
-    body: JSON.stringify({
-      from: RECEIPT_FROM,
-      to: [invoice.email],
-      subject: `Green Grin payment receipt - ${amount}`,
-      text: `Hi ${customer},\n\nYour ${amount} card payment was approved and your Green Grin invoice is paid.\n\nView your account: ${PORTAL_URL}\n\nThank you,\nGreen Grin Lawns`,
-      html: `<div style="max-width:640px;margin:auto;font-family:Arial,sans-serif;color:#102419"><div style="text-align:center;padding:20px"><img src="${escapeHtml(EMAIL_LOGO_URL)}" alt="Green Grin Lawns" style="max-width:360px;width:100%;height:auto"></div><div style="border:1px solid #d5e2d2;border-top:4px solid #78c653;padding:28px"><p>Hi ${escapeHtml(customer)},</p><h1 style="color:#07351d">Payment received</h1><p>Your card payment of <strong>${escapeHtml(amount)}</strong> was approved. This invoice is paid.</p><p><a href="${escapeHtml(PORTAL_URL)}" style="display:inline-block;background:#78c653;color:#092114;text-decoration:none;font-weight:bold;padding:13px 20px;border-radius:6px">View your account</a></p><p>Thank you,<br>Green Grin Lawns</p></div></div>`
-    })
+    body: JSON.stringify(invoiceEmailPayload(invoice, { receipt: true }))
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) return { sent: false, error: data.message || "Receipt provider rejected the email." };

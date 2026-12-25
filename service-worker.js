@@ -1,4 +1,4 @@
-const CACHE_NAME = "green-grin-app-v103";
+const CACHE_NAME = "green-grin-app-v104";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -18,6 +18,7 @@ const APP_SHELL = [
   "/assets/green-grin-calculator.js",
   "/assets/green-grin-calendar.js",
   "/assets/green-grin-session.js",
+  "/assets/green-grin-invoice-preview.js",
   "/assets/green-grin-bookkeeping.js",
   "/assets/green-grin-contract.js",
   "/assets/lawn-measurement-engine.js",
