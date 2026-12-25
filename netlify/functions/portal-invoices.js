@@ -59,7 +59,8 @@ function normalizeLineItems(value) {
       quantity,
       unit: String(item?.unit || "each").trim().slice(0, 24),
       rate,
-      amount: Math.round(quantity * rate * 100) / 100
+      amount: Math.round(quantity * rate * 100) / 100,
+      service_date: String(item?.service_date || item?.date || "").slice(0, 10)
     };
   }).filter((item) => item.description && item.quantity > 0);
 }
@@ -151,6 +152,21 @@ function escapeHtml(value) {
     .replace(/'/g, "&#039;");
 }
 
+function displayInvoiceDate(value) {
+  if (!value) return "";
+  const parsed = new Date(String(value).length === 10 ? `${value}T12:00:00` : value);
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+}
+
+function invoiceDate(invoice, receipt = false) {
+  return displayInvoiceDate(invoice?.invoice_date || (receipt ? invoice?.payment_confirmed_at : invoice?.sent_at) || invoice?.created_at || new Date().toISOString());
+}
+
+function invoiceServiceDates(invoice) {
+  return [...new Set(normalizeLineItems(invoice?.line_items).map((item) => item.service_date).filter(Boolean))]
+    .map(displayInvoiceDate);
+}
+
 async function addGuestPaymentLink(invoice) {
   if (!invoice?.id || invoice.status !== "Sent") return invoice;
   const token = crypto.randomBytes(32).toString("base64url");
@@ -186,13 +202,18 @@ function invoicePdfAttachment(invoice, receipt = false) {
   bold(56, 632, 18, receipt ? "Payment received" : "Your invoice is ready", "0.03 0.21 0.11");
   const items = normalizeLineItems(invoice.line_items);
   const isProjectInvoice = Boolean(invoice.source_estimate_id || invoice.source_estimate_number);
+  const invoiceDateText = invoiceDate(invoice, receipt);
+  const serviceDates = invoiceServiceDates(invoice);
+  const serviceDatesText = serviceDates.length ? serviceDates.join(", ") : "Not specified";
   let y = 602;
-  rect(56, y - 78, 500, 78, "0.95 0.98 0.94");
+  rect(56, y - 98, 500, 98, "0.95 0.98 0.94");
   bold(72, y - 22, 9, "SERVICE:", "0.03 0.21 0.11"); text(130, y - 22, 9, invoice.service_line || "Lawn and landscape service");
   bold(72, y - 40, 9, "PROJECT ADDRESS:", "0.03 0.21 0.11"); text(172, y - 40, 9, String(invoice.service_address || "").slice(0, 75));
-  bold(72, y - 58, 9, "AMOUNT:", "0.03 0.21 0.11"); text(130, y - 58, 9, money(invoice.amount));
-  bold(350, y - 22, 9, receipt ? "STATUS:" : "DUE:", "0.03 0.21 0.11"); text(398, y - 22, 9, receipt ? "Paid" : (invoice.due_date || "Upon receipt"));
-  y -= 102;
+  bold(72, y - 58, 9, "SERVICE DATE(S):", "0.03 0.21 0.11"); text(160, y - 58, 8, serviceDatesText.slice(0, 70));
+  bold(72, y - 76, 9, "AMOUNT:", "0.03 0.21 0.11"); text(130, y - 76, 9, money(invoice.amount));
+  bold(350, y - 22, 9, "INVOICE DATE:", "0.03 0.21 0.11"); text(425, y - 22, 8, invoiceDateText);
+  bold(350, y - 76, 9, receipt ? "STATUS:" : "DUE:", "0.03 0.21 0.11"); text(398, y - 76, 9, receipt ? "Paid" : (displayInvoiceDate(invoice.due_date) || "Upon receipt"));
+  y -= 122;
   if (invoice.project_scope) {
     bold(56, y, 13, "Project scope", "0.03 0.21 0.11");
     y -= 20;
@@ -204,7 +225,7 @@ function invoicePdfAttachment(invoice, receipt = false) {
   if (isProjectInvoice) { bold(72, tableTop - 16, 9, "DESCRIPTION", "0.03 0.21 0.11"); bold(490, tableTop - 16, 9, "AMOUNT", "0.03 0.21 0.11"); }
   else { bold(72, tableTop - 16, 9, "DESCRIPTION", "0.03 0.21 0.11"); bold(350, tableTop - 16, 9, "QTY", "0.03 0.21 0.11"); bold(415, tableTop - 16, 9, "RATE", "0.03 0.21 0.11"); bold(490, tableTop - 16, 9, "AMOUNT", "0.03 0.21 0.11"); }
   y = tableTop - 48;
-  for (const item of items) { const pieces = wrapText(item.description || "Service", 42).slice(0, 2); text(72, y, 9, pieces[0]); if (pieces[1]) text(72, y - 12, 8, pieces[1], "0.32 0.40 0.35"); if (isProjectInvoice) text(490, y, 9, money(item.amount)); else { text(350, y, 9, `${item.quantity} ${item.unit}`); text(415, y, 9, money(item.rate)); text(490, y, 9, money(item.amount)); } y -= 25 + (pieces.length - 1) * 11; commands.push(`0.82 0.88 0.82 RG 56 ${y + 10} m 556 ${y + 10} l S`); }
+  for (const item of items) { const itemLabel = item.service_date ? `${displayInvoiceDate(item.service_date)} - ${item.description || "Service"}` : (item.description || "Service"); const pieces = wrapText(itemLabel, 42).slice(0, 2); text(72, y, 9, pieces[0]); if (pieces[1]) text(72, y - 12, 8, pieces[1], "0.32 0.40 0.35"); if (isProjectInvoice) text(490, y, 9, money(item.amount)); else { text(350, y, 9, `${item.quantity} ${item.unit}`); text(415, y, 9, money(item.rate)); text(490, y, 9, money(item.amount)); } y -= 25 + (pieces.length - 1) * 11; commands.push(`0.82 0.88 0.82 RG 56 ${y + 10} m 556 ${y + 10} l S`); }
   y -= 8;
   rect(340, y - 28, 216, 42, "0.85 0.94 0.84"); bold(356, y - 4, 10, "TOTAL", "0.03 0.21 0.11"); bold(480, y - 4, 15, money(invoice.amount), "0.03 0.21 0.11");
   y -= 70;
@@ -238,10 +259,13 @@ function invoiceEmailPayload(invoice, options = {}) {
   const address = String(invoice.service_address || "").trim();
   const scope = String(invoice.project_scope || "").trim();
   const items = normalizeLineItems(invoice.line_items);
+  const invoiceDateText = invoiceDate(invoice, receipt);
+  const serviceDates = invoiceServiceDates(invoice);
+  const serviceDatesText = serviceDates.length ? serviceDates.join(", ") : "Not specified";
   const isProjectInvoice = Boolean(invoice.source_estimate_id || invoice.source_estimate_number);
   const itemText = items.map((item) => isProjectInvoice
-    ? `${item.description}: $${item.amount.toFixed(2)}`
-    : `${item.description}: ${item.quantity} ${item.unit} x $${item.rate.toFixed(2)} = $${item.amount.toFixed(2)}`);
+    ? `${item.service_date ? `${displayInvoiceDate(item.service_date)} - ` : ""}${item.description}: $${item.amount.toFixed(2)}`
+    : `${item.service_date ? `${displayInvoiceDate(item.service_date)} - ` : ""}${item.description}: ${item.quantity} ${item.unit} x $${item.rate.toFixed(2)} = $${item.amount.toFixed(2)}`);
   const itemRows = items.map((item) => isProjectInvoice
     ? `<tr><td style="padding:9px;border-bottom:1px solid #dce7d9">${escapeHtml(item.description)}</td><td style="padding:9px;border-bottom:1px solid #dce7d9;text-align:right;font-weight:bold">$${item.amount.toFixed(2)}</td></tr>`
     : `<tr><td style="padding:9px;border-bottom:1px solid #dce7d9">${escapeHtml(item.description)}</td><td style="padding:9px;border-bottom:1px solid #dce7d9;text-align:right">${escapeHtml(`${item.quantity} ${item.unit}`)}</td><td style="padding:9px;border-bottom:1px solid #dce7d9;text-align:right">$${item.rate.toFixed(2)}</td><td style="padding:9px;border-bottom:1px solid #dce7d9;text-align:right;font-weight:bold">$${item.amount.toFixed(2)}</td></tr>`).join("");
@@ -258,13 +282,16 @@ function invoiceEmailPayload(invoice, options = {}) {
     receipt ? "Thank you. Your Green Grin payment has been received." : "Your Green Grin invoice is ready.",
     `Service: ${service}`,
     address ? `Project address: ${address}` : "",
+    `Invoice date: ${invoiceDateText}`,
+    `Service date(s): ${serviceDatesText}`,
     `Amount: ${amount}`,
     receipt ? "Status: Paid" : `Due: ${due}`,
     ...itemText,
     scope ? `Project scope:\n${scope}` : "",
     invoice.notes ? `Notes: ${invoice.notes}` : "",
     "",
-    receipt ? `View your account: ${PORTAL_URL}` : `Pay securely by card: ${guestPaymentUrl}`,
+    receipt ? `View your account: ${PORTAL_URL}` : `View your invoice: ${guestPaymentUrl}`,
+    receipt ? "" : `Pay securely by card: ${guestPaymentUrl}`,
     receipt ? "" : "Checks payable to Green Grin Lawns.",
     "",
     "Green Grin Lawns"
@@ -274,7 +301,7 @@ function invoiceEmailPayload(invoice, options = {}) {
     to: recipients,
     subject,
     text,
-    html: `<!doctype html><html><body style="margin:0;background:#eef4ec;color:#102419;font-family:Arial,sans-serif"><div style="max-width:680px;margin:0 auto;padding:28px 16px"><div style="background:#fff;padding:20px;border-radius:8px 8px 0 0;text-align:center"><img src="${escapeHtml(EMAIL_LOGO_URL)}" alt="Green Grin Lawn &amp; Landscape" width="420" style="display:block;width:100%;max-width:420px;height:auto;margin:0 auto" /></div><div style="background:#fff;padding:28px;border:1px solid #d5e2d2;border-top:4px solid #78c653;border-radius:0 0 8px 8px"><p style="margin-top:0">Hi ${escapeHtml(customer)},</p><h1 style="font-size:25px;color:#07351d">${receipt ? "Payment received" : "Your invoice is ready"}</h1><div style="background:#f2f8ef;border-left:4px solid #78c653;padding:16px;margin:22px 0"><p style="margin:0 0 8px"><strong>Service:</strong> ${escapeHtml(service)}</p>${address ? `<p style="margin:0 0 8px"><strong>Project address:</strong> ${escapeHtml(address)}</p>` : ""}<p style="margin:0 0 8px"><strong>Amount:</strong> ${escapeHtml(amount)}</p><p style="margin:0"><strong>${receipt ? "Status" : "Due"}:</strong> ${escapeHtml(receipt ? "Paid" : due)}</p></div>${scope ? `<div style="margin:22px 0"><h2 style="font-size:18px;color:#07351d">Project scope</h2><p style="white-space:pre-wrap;line-height:1.55">${escapeHtml(scope)}</p></div>` : ""}${items.length ? `<table style="width:100%;border-collapse:collapse;margin:20px 0"><thead>${itemHead}</thead><tbody>${itemRows}</tbody></table>` : ""}${invoice.notes ? `<p><strong>Notes:</strong> ${escapeHtml(invoice.notes)}</p>` : ""}${receipt ? `<p style="margin:26px 0;padding:14px;background:#edf6e9;border-radius:6px"><strong>Receipt:</strong> This email confirms that your payment was recorded by Green Grin Lawns.</p>` : `<p style="margin:26px 0"><a href="${escapeHtml(guestPaymentUrl)}" style="display:inline-block;background:#78c653;color:#092114;text-decoration:none;font-weight:bold;padding:13px 20px;border-radius:6px;margin-right:8px">Pay securely with card</a><a href="${escapeHtml(guestPaymentUrl)}" style="display:inline-block;background:#07351d;color:#fff;text-decoration:none;font-weight:bold;padding:13px 20px;border-radius:6px;margin-right:8px">Review invoice</a><a href="${escapeHtml(venmoUrl)}" style="display:inline-block;background:#008cff;color:#fff;text-decoration:none;font-weight:bold;padding:13px 20px;border-radius:6px">Pay with Venmo</a></p><p style="color:#526458;font-size:13px">Card payments use a secure Helcim checkout link. Confirm the Venmo profile is @${escapeHtml(VENMO_HANDLE)} and include the invoice number in the payment note. Checks payable to Green Grin Lawns.</p>`}<p style="color:#526458;font-size:14px">Green Grin Lawns</p></div></div></body></html>`,
+    html: `<!doctype html><html><body style="margin:0;background:#eef4ec;color:#102419;font-family:Arial,sans-serif"><div style="max-width:680px;margin:0 auto;padding:28px 16px"><div style="background:#fff;padding:20px;border-radius:8px 8px 0 0;text-align:center"><img src="${escapeHtml(EMAIL_LOGO_URL)}" alt="Green Grin Lawn &amp; Landscape" width="420" style="display:block;width:100%;max-width:420px;height:auto;margin:0 auto" /></div><div style="background:#fff;padding:28px;border:1px solid #d5e2d2;border-top:4px solid #78c653;border-radius:0 0 8px 8px"><p style="margin-top:0">Hi ${escapeHtml(customer)},</p><h1 style="font-size:25px;color:#07351d">${receipt ? "Payment received" : "Your invoice is ready"}</h1><div style="background:#f2f8ef;border-left:4px solid #78c653;padding:16px;margin:22px 0"><p style="margin:0 0 8px"><strong>Service:</strong> ${escapeHtml(service)}</p>${address ? `<p style="margin:0 0 8px"><strong>Project address:</strong> ${escapeHtml(address)}</p>` : ""}<p style="margin:0 0 8px"><strong>Invoice date:</strong> ${escapeHtml(invoiceDateText)}</p><p style="margin:0 0 8px"><strong>Service date(s):</strong> ${escapeHtml(serviceDatesText)}</p><p style="margin:0 0 8px"><strong>Amount:</strong> ${escapeHtml(amount)}</p><p style="margin:0"><strong>${receipt ? "Status" : "Due"}:</strong> ${escapeHtml(receipt ? "Paid" : due)}</p></div>${scope ? `<div style="margin:22px 0"><h2 style="font-size:18px;color:#07351d">Project scope</h2><p style="white-space:pre-wrap;line-height:1.55">${escapeHtml(scope)}</p></div>` : ""}${items.length ? `<table style="width:100%;border-collapse:collapse;margin:20px 0"><thead>${itemHead}</thead><tbody>${itemRows}</tbody></table>` : ""}${invoice.notes ? `<p><strong>Notes:</strong> ${escapeHtml(invoice.notes)}</p>` : ""}${receipt ? `<p style="margin:26px 0;padding:14px;background:#edf6e9;border-radius:6px"><strong>Receipt:</strong> This email confirms that your payment was recorded by Green Grin Lawns.</p>` : `<p style="margin:26px 0"><a href="${escapeHtml(guestPaymentUrl)}" style="display:inline-block;background:#78c653;color:#092114;text-decoration:none;font-weight:bold;padding:13px 20px;border-radius:6px;margin-right:8px">Pay securely with card</a><a href="${escapeHtml(guestPaymentUrl)}" style="display:inline-block;background:#07351d;color:#fff;text-decoration:none;font-weight:bold;padding:13px 20px;border-radius:6px;margin-right:8px">Review invoice</a><a href="${escapeHtml(venmoUrl)}" style="display:inline-block;background:#008cff;color:#fff;text-decoration:none;font-weight:bold;padding:13px 20px;border-radius:6px">Pay with Venmo</a></p><p style="color:#526458;font-size:13px">Card payments use a secure Helcim checkout link. Confirm the Venmo profile is @${escapeHtml(VENMO_HANDLE)} and include the invoice number in the payment note. Checks payable to Green Grin Lawns.</p>`}<p style="color:#526458;font-size:14px">Green Grin Lawns</p></div></div></body></html>`,
     attachments: [invoicePdfAttachment(invoice, receipt)]
   };
 }
